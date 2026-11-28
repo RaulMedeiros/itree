@@ -89,7 +89,15 @@ def cenario(territorios, pessoas):
             **dados,
         )
 
-    a1 = arvore(PONTO_A, especie=especie, especie_estado="confirmada", condicao_aparente="boa")
+    a1 = arvore(
+        PONTO_A,
+        especie=especie,
+        especie_estado="confirmada",
+        condicao_aparente="boa",
+        data_plantio=date(2019, 1, 1),
+        data_plantio_precisao="ano",
+        data_plantio_fonte="inventário",
+    )
     a2 = arvore(
         PONTO_A,
         -0.002,
@@ -383,6 +391,8 @@ def test_arvores_colunas_e_medida_mais_recente(cliente, s3, pessoas, cenario):
     assert a2["n_observacoes_deteccao"] == "1"
     assert {"longitude", "latitude"} <= set(a1)
     assert a1["cadastrada_em"].endswith("Z")
+    assert (a1["data_plantio"], a1["data_plantio_precisao"]) == ("2019-01-01", "ano")
+    assert a1["data_plantio_fonte"] == "inventário" and a2["data_plantio"] == ""
 
 
 def test_bairros_com_um_indicador_por_coluna_e_por_mil(cliente, s3, pessoas, cenario):
