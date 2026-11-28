@@ -103,6 +103,18 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# --- Pacote de dados para pesquisa ------------------------------------------------
+# Versão (commit) do iTree gravada nos metadados do pacote; vazio = tenta `git rev-parse`.
+ITREE_COMMIT = env.str("ITREE_COMMIT", default="")
+# Dias até o ZIP do pacote expirar e ser apagado do armazenamento.
+PACOTE_PESQUISA_VALIDADE_DIAS = env.int("PACOTE_PESQUISA_VALIDADE_DIAS", default=7)
+# Validade (segundos) da URL assinada de download, gerada a cada consulta do pacote.
+PACOTE_PESQUISA_URL_SEGUNDOS = env.int("PACOTE_PESQUISA_URL_SEGUNDOS", default=900)
+# Até esta estimativa de linhas (sem edificações) o pacote é gerado na própria requisição.
+PACOTE_PESQUISA_LIMITE_IMEDIATO = env.int("PACOTE_PESQUISA_LIMITE_IMEDIATO", default=20000)
+# Pacotes na fila ou em geração por pessoa.
+PACOTE_PESQUISA_MAXIMO_EM_ANDAMENTO = env.int("PACOTE_PESQUISA_MAXIMO_EM_ANDAMENTO", default=3)
+
 # --- Armazenamento de arquivos (S3-compatível; ADR-0001) --------------------
 # Fotos e documentos ficam em um bucket privado. O navegador envia e baixa
 # arquivos direto do armazenamento por URLs pré-assinadas de curta duração,
@@ -360,6 +372,11 @@ DETECCAO_CONFIANCA_ALTA = env.float("DETECCAO_CONFIANCA_ALTA", default=0.8)
 # IP público, redirecionamentos revalidados). Vazio = só fotos enviadas em multipart ou no pacote.
 ITREE_DETECCAO_HOSTS_FOTOS = env.list("ITREE_DETECCAO_HOSTS_FOTOS", default=[])
 CELERY_BEAT_SCHEDULE = {
+    # Pacotes de dados para pesquisa vencidos: apaga o ZIP do armazenamento.
+    "expirar-pacotes-pesquisa": {
+        "task": "itree.relatorios.tasks.expirar_pacotes_pesquisa",
+        "schedule": crontab(hour=3, minute=5),
+    },
     "limpar-notificacoes": {
         "task": "itree.notificacoes.tasks.limpar_notificacoes_antigas",
         "schedule": crontab(hour=2, minute=15),

@@ -2154,6 +2154,113 @@ paths:
               schema:
                 $ref: '#/components/schemas/Evidencia'
           description: ''
+  /api/v1/exportacoes/pacote:
+    post:
+      operationId: exportacoes_pacote_criar
+      description: |-
+        Pede um pacote de dados para pesquisa (ZIP com GeoPackage, CSVs, dicionário, fontes e
+        metadados). Pacote pequeno sai na hora (201, já pronto); pacote grande vai para a fila (202)
+        e o andamento é acompanhado em `GET /exportacoes/pacotes/{id}`.
+      tags:
+      - exportacoes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PacoteEntradaRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PacoteEntradaRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PacoteEntradaRequest'
+        required: true
+      security:
+      - oidc: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pacote'
+          description: ''
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pacote'
+          description: ''
+  /api/v1/exportacoes/pacote/estimativa:
+    post:
+      operationId: exportacoes_pacote_estimativa
+      description: |-
+        Linhas e tamanho aproximado de cada camada do pacote para o recorte escolhido, dentro
+        do escopo de quem pede. Serve para escolher as camadas antes de gerar.
+      tags:
+      - exportacoes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EstimativaEntradaRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EstimativaEntradaRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EstimativaEntradaRequest'
+        required: true
+      security:
+      - oidc: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstimativaSaida'
+          description: ''
+  /api/v1/exportacoes/pacotes:
+    get:
+      operationId: exportacoes_pacotes_listar
+      description: |-
+        Histórico dos pacotes da própria pessoa (os 30 mais recentes), com download enquanto
+        não expirarem.
+      tags:
+      - exportacoes
+      security:
+      - oidc: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Pacote'
+          description: ''
+  /api/v1/exportacoes/pacotes/{id}:
+    get:
+      operationId: exportacoes_pacotes_obter
+      description: Andamento e, quando pronto, a URL assinada de download de um pacote
+        da própria pessoa.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - exportacoes
+      security:
+      - oidc: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pacote'
+          description: ''
   /api/v1/iluminacao/arvores-proximas:
     get:
       operationId: iluminacao_arvores_proximas
@@ -5725,6 +5832,34 @@ components:
     BlankEnum:
       enum:
       - ''
+    CamadaEstimativa:
+      type: object
+      properties:
+        id:
+          type: string
+        titulo:
+          type: string
+        descricao:
+          type: string
+        linhas:
+          type: integer
+        bytes_estimados:
+          type: integer
+          description: Tamanho aproximado desta camada dentro do ZIP (estimativa grosseira).
+        padrao:
+          type: boolean
+          description: Camada incluída por padrão.
+        permitida:
+          type: boolean
+          description: A pessoa tem permissão para esta camada.
+      required:
+      - bytes_estimados
+      - descricao
+      - id
+      - linhas
+      - padrao
+      - permitida
+      - titulo
     CamadaReferencia:
       type: object
       properties:
@@ -7009,6 +7144,38 @@ components:
         * `concluida` - Concluída
         * `bloqueada` - Bloqueada
         * `cancelada` - Cancelada
+    EstimativaEntradaRequest:
+      type: object
+      properties:
+        recorte:
+          $ref: '#/components/schemas/RecorteRequest'
+        contagem:
+          allOf:
+          - $ref: '#/components/schemas/ContagemEnum'
+          default: todas
+      required:
+      - recorte
+    EstimativaSaida:
+      type: object
+      properties:
+        recorte:
+          type: string
+          description: Descrição do recorte, já limitado ao seu escopo.
+        contagem:
+          type: string
+        camadas:
+          type: array
+          items:
+            $ref: '#/components/schemas/CamadaEstimativa'
+        limite_imediato:
+          type: integer
+          description: Até esta quantidade de linhas (sem edificações) o pacote sai
+            na hora; acima, é gerado em segundo plano.
+      required:
+      - camadas
+      - contagem
+      - limite_imediato
+      - recorte
     Eu:
       type: object
       description: |-
@@ -10078,6 +10245,134 @@ components:
         * `estimado` - Estimado
         * `inferido` - Inferido (IA)
         * `importado` - Importado
+    Pacote:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        estado:
+          type: string
+          readOnly: true
+        recorte_descricao:
+          type: string
+          readOnly: true
+        contagem:
+          type: string
+          readOnly: true
+        camadas:
+          readOnly: true
+        etapa:
+          type: string
+          readOnly: true
+          description: O que está sendo gerado agora.
+        camadas_prontas:
+          type: integer
+          readOnly: true
+        camadas_total:
+          type: integer
+          readOnly: true
+        linhas_por_camada:
+          readOnly: true
+        nome_arquivo:
+          type: string
+          readOnly: true
+        tamanho_bytes:
+          type: integer
+          readOnly: true
+          nullable: true
+        sha256:
+          type: string
+          readOnly: true
+        erro:
+          type: string
+          readOnly: true
+        criado_em:
+          type: string
+          format: date-time
+          readOnly: true
+        concluido_em:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        expira_em:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        url_download:
+          type: string
+          nullable: true
+          readOnly: true
+          description: URL assinada e de curta duração; só enquanto o pacote está
+            pronto e não expirou.
+        sintetico:
+          type: boolean
+          readOnly: true
+          description: 'Pacote gerado em ambiente de demonstração: dados sintéticos.'
+      required:
+      - camadas
+      - camadas_prontas
+      - camadas_total
+      - concluido_em
+      - contagem
+      - criado_em
+      - erro
+      - estado
+      - etapa
+      - expira_em
+      - id
+      - linhas_por_camada
+      - nome_arquivo
+      - recorte_descricao
+      - sha256
+      - sintetico
+      - tamanho_bytes
+      - url_download
+    PacoteEntradaCamadasEnum:
+      enum:
+      - arvores
+      - bairros
+      - areas_verdes
+      - ocorrencias
+      - deteccoes
+      - edificacoes
+      - iluminacao
+      type: string
+      description: |-
+        * `arvores` - arvores
+        * `bairros` - bairros
+        * `areas_verdes` - areas_verdes
+        * `ocorrencias` - ocorrencias
+        * `deteccoes` - deteccoes
+        * `edificacoes` - edificacoes
+        * `iluminacao` - iluminacao
+    PacoteEntradaRequest:
+      type: object
+      properties:
+        recorte:
+          $ref: '#/components/schemas/RecorteRequest'
+        contagem:
+          allOf:
+          - $ref: '#/components/schemas/ContagemEnum'
+          default: todas
+          description: |-
+            `todas` (padrão) ou `confirmadas`: quais árvores entram nas camadas e nos indicadores por bairro.
+
+            * `todas` - todas
+            * `confirmadas` - confirmadas
+        camadas:
+          type: array
+          items:
+            $ref: '#/components/schemas/PacoteEntradaCamadasEnum'
+          description: 'Camadas do pacote. Padrão: arvores, bairros e areas_verdes.
+            Opcionais: ocorrencias (sem dados pessoais), deteccoes, edificacoes (pesada)
+            e iluminacao.'
+          minItems: 1
+      required:
+      - recorte
     PaginatedAlertaList:
       type: object
       required:
@@ -11241,6 +11536,40 @@ components:
           type: string
           format: uuid
           nullable: true
+    RecorteRequest:
+      type: object
+      properties:
+        tipo:
+          allOf:
+          - $ref: '#/components/schemas/RecorteTipoEnum'
+          description: |-
+            `cidade` (todo o seu escopo), `bairros` (lista de ids) ou `area` (polígono).
+
+            * `cidade` - cidade
+            * `bairros` - bairros
+            * `area` - area
+        bairros:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Ids dos bairros; só vale com `tipo = bairros`.
+          maxItems: 200
+        geometria:
+          nullable: true
+          description: Polígono GeoJSON (EPSG:4326); só vale com `tipo = area`.
+      required:
+      - tipo
+    RecorteTipoEnum:
+      enum:
+      - cidade
+      - bairros
+      - area
+      type: string
+      description: |-
+        * `cidade` - cidade
+        * `bairros` - bairros
+        * `area` - area
     Referencia:
       type: object
       properties:

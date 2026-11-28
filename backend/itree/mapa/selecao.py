@@ -40,6 +40,37 @@ class CamadaSelecao(models.TextChoices):
 CAMADAS_SELECAO = [c.value for c in CamadaSelecao]
 
 
+def validar_poligono(valor) -> tuple[GEOSGeometry, float]:
+    """Valida o polígono GeoJSON desenhado e devolve (geometria, área em km²).
+
+    Levanta ``ValidationError`` do DRF quando o polígono é inválido ou grande demais."""
+    if not isinstance(valor, dict) or valor.get("type") != "Polygon":
+        raise serializers.ValidationError("Informe um polígono GeoJSON (type = Polygon).")
+    try:
+        geom = GEOSGeometry(json.dumps(valor), srid=4326)
+    except (GEOSException, GDALException, ValueError, TypeError) as exc:
+        raise serializers.ValidationError("Geometria GeoJSON inválida.") from exc
+    if geom.geom_type != "Polygon" or geom.empty:
+        raise serializers.ValidationError("Informe um polígono GeoJSON com área.")
+    xmin, ymin, xmax, ymax = geom.extent
+    if xmin < -180 or xmax > 180 or ymin < -90 or ymax > 90:
+        raise serializers.ValidationError("Coordenadas fora do intervalo (longitude, latitude).")
+    if geom.num_coords > MAXIMO_VERTICES:
+        raise serializers.ValidationError(f"O polígono passa de {MAXIMO_VERTICES} vértices.")
+    if not geom.valid:
+        raise serializers.ValidationError(f"Polígono inválido: {geom.valid_reason}.")
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT ST_Area(ST_GeomFromEWKB(%s)::geography) / 1e6", [geom.ewkb])
+        km2 = float(cursor.fetchone()[0])
+    if km2 <= 0:
+        raise serializers.ValidationError("O polígono não tem área.")
+    if km2 > AREA_MAXIMA_KM2:
+        raise serializers.ValidationError(
+            f"A área tem {km2:.0f} km²; o máximo é {AREA_MAXIMA_KM2} km². Desenhe uma área menor."
+        )
+    return geom, km2
+
+
 class SelecaoEntradaSerializer(serializers.Serializer):
     geometria = serializers.JSONField(help_text="Polígono GeoJSON (EPSG:4326) da área desenhada.")
     filtros = serializers.DictField(
@@ -60,35 +91,7 @@ class SelecaoEntradaSerializer(serializers.Serializer):
     )
 
     def validate_geometria(self, valor):
-        if not isinstance(valor, dict) or valor.get("type") != "Polygon":
-            raise serializers.ValidationError("Informe um polígono GeoJSON (type = Polygon).")
-        try:
-            geom = GEOSGeometry(json.dumps(valor), srid=4326)
-        except (GEOSException, GDALException, ValueError, TypeError) as exc:
-            raise serializers.ValidationError("Geometria GeoJSON inválida.") from exc
-        if geom.geom_type != "Polygon" or geom.empty:
-            raise serializers.ValidationError("Informe um polígono GeoJSON com área.")
-        xmin, ymin, xmax, ymax = geom.extent
-        if xmin < -180 or xmax > 180 or ymin < -90 or ymax > 90:
-            raise serializers.ValidationError(
-                "Coordenadas fora do intervalo (longitude, latitude)."
-            )
-        if geom.num_coords > MAXIMO_VERTICES:
-            raise serializers.ValidationError(f"O polígono passa de {MAXIMO_VERTICES} vértices.")
-        if not geom.valid:
-            raise serializers.ValidationError(f"Polígono inválido: {geom.valid_reason}.")
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT ST_Area(ST_GeomFromEWKB(%s)::geography) / 1e6", [geom.ewkb])
-            km2 = float(cursor.fetchone()[0])
-        if km2 <= 0:
-            raise serializers.ValidationError("O polígono não tem área.")
-        if km2 > AREA_MAXIMA_KM2:
-            raise serializers.ValidationError(
-                f"A área tem {km2:.0f} km²; o máximo é {AREA_MAXIMA_KM2} km². "
-                "Desenhe uma área menor."
-            )
-        self.area_km2 = km2
-        self.poligono = geom
+        self.poligono, self.area_km2 = validar_poligono(valor)
         return valor
 
 
