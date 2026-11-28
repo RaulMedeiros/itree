@@ -32,6 +32,7 @@ import { Selo } from "../../ui/selo";
 import { Linha, Tabela, Td, Th } from "../../ui/tabela";
 import { formatarData, formatarDataHora, plural } from "../../util/formatos";
 import { invalidarCaminhos } from "../../util/cache";
+import { textoDataPlantio } from "../../util/dataPlantio";
 
 const CAMPOS = [
   { id: "latitude", rotulo: "Latitude (ou Y)", obrigatorioCsv: true },
@@ -42,6 +43,7 @@ const CAMPOS = [
   { id: "altura", rotulo: "Altura (m)" },
   { id: "dap", rotulo: "DAP (cm)" },
   { id: "precisao", rotulo: "Precisão da localização (m)" },
+  { id: "data_plantio", rotulo: "Data de plantio (dd/mm/aaaa, mm/aaaa ou aaaa)" },
 ] as const;
 
 const ROTULOS_FORMATO: Record<string, string> = {
@@ -69,6 +71,7 @@ function sugerir(colunas: string[], campo: string): string {
     altura: /^altura/i,
     dap: /^dap/i,
     precisao: /precis/i,
+    data_plantio: /(data.*plant|plantio|plantad)/i,
   };
   const padrao = padroes[campo];
   return (padrao && colunas.find((c) => padrao.test(c))) || "";
@@ -940,8 +943,12 @@ function PreVisualizacao({ id, aoFechar }: { id: string; aoFechar: () => void })
                     <Td>{l.indice}</Td>
                     <Td className="font-mono text-xs">
                       {Object.entries(l.dados)
-                        .filter(([k]) => k !== "especie_id")
-                        .map(([k, v]) => `${k}: ${String(v)}`)
+                        .filter(([k]) => k !== "especie_id" && k !== "data_plantio_precisao")
+                        .map(([k, v]) =>
+                          k === "data_plantio"
+                            ? `plantio: ${textoDataPlantio(String(v), String(l.dados.data_plantio_precisao))}`
+                            : `${k}: ${String(v)}`,
+                        )
                         .join(" · ") || "—"}
                     </Td>
                     <Td className="text-xs">

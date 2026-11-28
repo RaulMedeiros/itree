@@ -83,7 +83,12 @@ const servidor = criarServidor(
   }),
   http.get(`${API}/api/v1/mapa/situacao-na-data`, ({ request }) => {
     consultas.situacao.push(new URL(request.url));
-    return HttpResponse.json({ arvores: 1234, ocorrencias_abertas: 7, alertas: 2 });
+    return HttpResponse.json({
+      arvores: 1234,
+      arvores_com_data_plantio: 300,
+      ocorrencias_abertas: 7,
+      alertas: 2,
+    });
   }),
   http.get(`${API}/api/v1/mapa/alertas`, ({ request }) => {
     consultas.alertas.push(new URL(request.url));
@@ -157,6 +162,11 @@ describe("linha do tempo: liga e desliga", () => {
     // Contagem do período, vinda do servidor com o mesmo mês.
     expect(await within(controle).findByText("1.234")).toBeInTheDocument();
     expect(within(controle).getByText(/Árvores na data/)).toBeInTheDocument();
+    // Quantas árvores entram pela data de plantio e quantas pela do cadastro.
+    expect(within(controle).getByTestId("origem-da-data")).toHaveTextContent(
+      "300 com data de plantio; o resto pela data de cadastro",
+    );
+    expect(within(controle).getByText(/data de plantio, quando existe/)).toBeInTheDocument();
     expect(consultas.situacao[0]!.searchParams.get("ate")).toBe(AGORA);
   });
 
@@ -190,7 +200,9 @@ describe("linha do tempo: liga e desliga", () => {
     await vi.waitFor(() =>
       expect(tilesDe(mapa, "arvores")).toContain(`desde=${somarMeses(AGORA, -2)}`),
     );
-    expect(await screen.findByText(/Árvores cadastradas no período/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Árvores plantadas ou cadastradas no período/),
+    ).toBeInTheDocument();
   });
 
   it("desligar tira `ate`, `desde` e `comparar` da URL e volta ao presente", async () => {
@@ -298,7 +310,7 @@ describe("linha do tempo no celular", () => {
     await vi.waitFor(() => expect(busca().get("ate")).toBe(AGORA));
     expect(await screen.findByRole("region", { name: "Linha do tempo" })).toBeInTheDocument();
     // Compacto: sem o texto de apoio do desktop.
-    expect(screen.queryByText(/não a do plantio/)).toBeNull();
+    expect(screen.queryByText(/data de plantio, quando existe/)).toBeNull();
 
     await usuario.click(screen.getByRole("button", { name: "Camadas e filtros" }));
     expect(screen.queryByRole("region", { name: "Linha do tempo" })).toBeNull();

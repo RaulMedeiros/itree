@@ -126,6 +126,21 @@ class EstadoEspecie(models.TextChoices):
     NAO_IDENTIFICADA = "nao_identificada", "Não identificada"
 
 
+class PrecisaoData(models.TextChoices):
+    """Quão exata é a data de plantio: a data guardada é sempre o **início** do período."""
+
+    DIA = "dia", "Dia"
+    MES = "mes", "Mês"
+    ANO = "ano", "Ano"
+    ESTIMADA = "estimada", "Estimada"
+
+
+# Fontes da data de plantio com texto fixo; a importação grava "importação: <fonte>".
+FONTE_PLANTIO_INVENTARIO = "inventário"
+FONTE_PLANTIO_CAMPO = "informada em campo"
+FONTE_PLANTIO_DETECCAO = "estimada pela detecção"
+
+
 class SituacaoArvore(models.TextChoices):
     ATIVA = "ativa", "Ativa"
     EXCLUIDA = "excluida", "Excluída"
@@ -167,6 +182,23 @@ class Arvore(ModeloBase):
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="fundidas"
     )
     motivo_situacao = models.TextField(blank=True)
+
+    # Data de plantio (opcional). Com precisão de mês ou de ano, guarda o início do período
+    # ("2019" vira 2019-01-01); a precisão diz como ler. A linha do tempo do mapa usa esta data
+    # quando existe e, se não, a do cadastro (``criado_em``).
+    data_plantio = models.DateField(null=True, blank=True)
+    data_plantio_precisao = models.CharField(
+        max_length=10,
+        choices=PrecisaoData.choices,
+        blank=True,
+        help_text="Dia, mês, ano ou estimada; vazia quando não há data de plantio.",
+    )
+    data_plantio_fonte = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text='De onde veio a data: "inventário", "importação: <fonte>", '
+        '"informada em campo" ou "estimada pela detecção".',
+    )
 
     # Últimos valores validados vindos de inspeções (aplicados pelo revisor).
     condicao_aparente = models.CharField(max_length=20, blank=True)
@@ -212,6 +244,8 @@ class Arvore(ModeloBase):
             models.Index(fields=["especie_estado"]),
             # Linha do tempo do mapa: árvores cadastradas até uma data.
             models.Index(fields=["criado_em"], name="arvore_criado_em_idx"),
+            # Linha do tempo e "Mudanças": árvores plantadas até uma data ou num período.
+            models.Index(fields=["data_plantio"], name="arvore_data_plantio_idx"),
         ]
 
     def __str__(self) -> str:

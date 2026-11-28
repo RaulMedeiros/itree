@@ -780,8 +780,9 @@ def _mes_texto(d) -> str:
 def serie_temporal(request: Request):
     """Séries mensais leves para o histograma da linha do tempo, com o escopo do usuário.
 
-    Cada série só aparece para quem pode ler a camada correspondente. As árvores contam por data de
-    cadastro no iTree (`criado_em`), não por data de plantio.
+    Cada série só aparece para quem pode ler a camada correspondente. As árvores contam pela data
+    de plantio (`data_plantio`) quando ela existe e, se não, pela data de cadastro no iTree
+    (`criado_em`), a mesma regra da situação na data.
     """
     from django.db.models.functions import TruncMonth
     from django.utils import timezone
@@ -808,7 +809,20 @@ def serie_temporal(request: Request):
         qs = filtrar_por_escopo(Arvore.objects.exclude(geom__isnull=True), usuario)
         if bairro:
             qs = qs.filter(bairro_id=uuid_do_parametro(bairro, "bairro"))
-        somar("arvores", qs, "criado_em")
+        # Dois conjuntos disjuntos somados no mesmo mês: o plantio é um dia do calendário (sem
+        # fuso); o cadastro é um instante.
+        somar("arvores", qs.filter(data_plantio__isnull=True), "criado_em")
+        somar_plantio = (
+            qs.filter(data_plantio__isnull=False)
+            .order_by()
+            .annotate(mes=TruncMonth("data_plantio"))
+            .values("mes")
+            .annotate(n=Count("id"))
+            .values_list("mes", "n")
+        )
+        for mes, n in somar_plantio:
+            chave = _mes_texto(mes)
+            series["arvores"][chave] = series["arvores"].get(chave, 0) + n
     if usuario.tem_permissao("ocorrencias.ler"):
         qs = filtrar_por_escopo(Ocorrencia.objects.all(), usuario)
         if bairro:
@@ -856,6 +870,11 @@ def serie_temporal(request: Request):
         "SituacaoNaData",
         {
             "arvores": serializers.IntegerField(allow_null=True),
+            "arvores_com_data_plantio": serializers.IntegerField(
+                allow_null=True,
+                help_text="Das árvores contadas, quantas entraram pela data de plantio; as "
+                "demais entraram pela data de cadastro.",
+            ),
             "ocorrencias_abertas": serializers.IntegerField(allow_null=True),
             "alertas": serializers.IntegerField(allow_null=True),
         },
@@ -885,21 +904,25 @@ def situacao_na_data(request: Request):
         filtro_bairro = {k: f" AND {k[0]}.bairro_id = %(bairro)s" for k in filtro_bairro}
 
     def contar(sql: str) -> int:
+        return contar_duas(sql)[0]
+
+    def contar_duas(sql: str) -> tuple[int, ...]:
         with connection.cursor() as cursor:
             cursor.execute(sql, parametros)
-            return cursor.fetchone()[0]
+            return cursor.fetchone()
 
     aberta = tempo.ocorrencia_aberta_na_data(periodo)
-    arvores = ocorrencias = alertas = None
+    arvores = com_plantio = ocorrencias = alertas = None
     if usuario.tem_permissao("mapa.ler"):
-        arvores = (
-            contar(
-                f"""SELECT count(*) FROM inventario_arvore a
+        arvores, com_plantio = (
+            contar_duas(
+                f"""SELECT count(*), count(*) FILTER (WHERE a.data_plantio IS NOT NULL)
+                      FROM inventario_arvore a
                      WHERE a.geom IS NOT NULL AND ST_Intersects(a.geom, ST_GeomFromEWKB(%(area)s))
                        AND {tempo.arvore_na_data(periodo)}{filtro_bairro["arvores"]}"""
             )
             if area is not None
-            else 0
+            else (0, 0)
         )
     if usuario.tem_permissao("ocorrencias.ler"):
         ocorrencias = (
@@ -916,4 +939,11 @@ def situacao_na_data(request: Request):
             data_deteccao__gte=periodo.inicio_dos_alertas, data_deteccao__lt=periodo.fim
         )
         alertas = filtrar_por_bairro(filtrar_alertas_por_escopo(qs, usuario), bairro).count()
-    return Response({"arvores": arvores, "ocorrencias_abertas": ocorrencias, "alertas": alertas})
+    return Response(
+        {
+            "arvores": arvores,
+            "arvores_com_data_plantio": com_plantio,
+            "ocorrencias_abertas": ocorrencias,
+            "alertas": alertas,
+        }
+    )

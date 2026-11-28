@@ -1,3 +1,4 @@
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -10,6 +11,8 @@ from itree.iluminacao.servico import poste_mais_proximo
 from itree.territorio.serializers import TerritorioResumoSerializer
 
 from .models import (
+    FONTE_PLANTIO_CAMPO,
+    FONTE_PLANTIO_INVENTARIO,
     UNIDADES_POR_TIPO,
     Arvore,
     Especie,
@@ -23,7 +26,11 @@ from .models import (
     ModoImportacao,
     OrigemLocalizacao,
     OrigemValor,
+    PrecisaoData,
 )
+
+# Fontes que a edição pela API aceita; "importação: ..." e "estimada pela detecção" vêm dos fluxos.
+FONTES_EDITAVEIS_DATA_PLANTIO = (FONTE_PLANTIO_INVENTARIO, FONTE_PLANTIO_CAMPO)
 
 
 class LocalizacaoSerializer(serializers.Serializer):
@@ -311,8 +318,15 @@ class ArvoreSerializer(ArvoreResumoSerializer):
             "criado_por_nome",
             "observacoes",
             "confirmada_em",
+            "data_plantio",
+            "data_plantio_precisao",
+            "data_plantio_fonte",
             "motivo",
         ]
+        extra_kwargs = {
+            "data_plantio_precisao": {"required": False},
+            "data_plantio_fonte": {"required": False},
+        }
         read_only_fields = [
             "situacao",
             "origem_registro",
@@ -354,9 +368,43 @@ class ArvoreSerializer(ArvoreResumoSerializer):
     def get_criado_por_nome(self, obj) -> str:
         return (obj.criado_por.nome or obj.criado_por.email) if obj.criado_por else ""
 
+    def validate_data_plantio_fonte(self, valor):
+        if valor and valor not in FONTES_EDITAVEIS_DATA_PLANTIO:
+            raise serializers.ValidationError(
+                f"Use {' ou '.join(repr(f) for f in FONTES_EDITAVEIS_DATA_PLANTIO)}."
+            )
+        return valor
+
+    def _validar_data_plantio(self, attrs):
+        """Data e precisão andam juntas: a data guardada é o início do período, a fonte é do
+        inventário (ou do campo) e limpar a data limpa as duas."""
+        if not any(k in attrs for k in ("data_plantio", "data_plantio_precisao")):
+            return
+        data = attrs.get("data_plantio", self.instance.data_plantio if self.instance else None)
+        precisao = attrs.get(
+            "data_plantio_precisao",
+            self.instance.data_plantio_precisao if self.instance else "",
+        )
+        if data is None:
+            attrs["data_plantio"] = None
+            attrs["data_plantio_precisao"] = ""
+            attrs["data_plantio_fonte"] = ""
+            return
+        if data > timezone.localdate():
+            raise serializers.ValidationError({"data_plantio": "A data está no futuro."})
+        precisao = precisao or PrecisaoData.DIA
+        if precisao == PrecisaoData.ANO:
+            data = data.replace(month=1, day=1)
+        elif precisao == PrecisaoData.MES:
+            data = data.replace(day=1)
+        attrs["data_plantio"], attrs["data_plantio_precisao"] = data, precisao
+        if "data_plantio_fonte" not in attrs and "data_plantio" in attrs:
+            attrs["data_plantio_fonte"] = FONTE_PLANTIO_INVENTARIO
+
     def validate(self, attrs):
         request = self.context["request"]
         instancia = self.instance
+        self._validar_data_plantio(attrs)
         estado_novo = attrs.get("especie_estado")
         if estado_novo == EstadoEspecie.CONFIRMADA and not request.user.tem_permissao(
             "inspecoes.validar"
@@ -588,6 +636,12 @@ class NovaImportacaoSerializer(serializers.Serializer):
     campo_altura = serializers.CharField(required=False, allow_blank=True)
     campo_dap = serializers.CharField(required=False, allow_blank=True)
     campo_precisao = serializers.CharField(required=False, allow_blank=True)
+    campo_data_plantio = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text="Coluna com a data de plantio: dd/mm/aaaa, aaaa-mm-dd, mm/aaaa ou aaaa "
+        "(o formato define a precisão).",
+    )
 
 
 class ColunasArquivoSerializer(serializers.Serializer):
@@ -616,6 +670,7 @@ CAMPOS_DO_MAPEAMENTO = (
     "altura",
     "dap",
     "precisao",
+    "data_plantio",
 )
 
 

@@ -12,7 +12,7 @@ Um grupo (detecções do mesmo rastreamento no lote) vira **uma** árvore:
 
 import statistics
 from dataclasses import dataclass, field
-from datetime import datetime, time
+from datetime import date, datetime, time
 
 from django.conf import settings
 from django.contrib.gis.db.models.functions import Distance
@@ -22,6 +22,7 @@ from django.utils import timezone
 
 from itree.inventario.importacao import CatalogoEspecies
 from itree.inventario.models import (
+    FONTE_PLANTIO_DETECCAO,
     UNIDADES_POR_TIPO,
     Arvore,
     EstadoEspecie,
@@ -30,6 +31,7 @@ from itree.inventario.models import (
     OrigemLocalizacao,
     OrigemRegistro,
     OrigemValor,
+    PrecisaoData,
     SituacaoArvore,
     TipoMedida,
 )
@@ -77,6 +79,8 @@ class Agregado:
     medidas: dict
     contexto: str
     deteccoes: list[dict] = field(default_factory=list)
+    # Ano estimado do plantio (mediana dos anos informados pelas detecções do grupo).
+    data_plantio_estimada: int | None = None
 
 
 def agregar(grupo: list[dict]) -> Agregado:
@@ -108,6 +112,7 @@ def agregar(grupo: list[dict]) -> Agregado:
                 "incerteza": max(incertezas) if incertezas else None,
             }
     contextos = [d["contexto"] for d in grupo if d["contexto"]]
+    anos = [d["data_plantio_estimada"] for d in grupo if d.get("data_plantio_estimada")]
     return Agregado(
         ponto=Point(lon, lat, srid=4326),
         incerteza_m=soma**-0.5,
@@ -117,6 +122,7 @@ def agregar(grupo: list[dict]) -> Agregado:
         medidas=medidas,
         contexto=max(set(contextos), key=contextos.count) if contextos else "",
         deteccoes=grupo,
+        data_plantio_estimada=int(statistics.median_low(anos)) if anos else None,
     )
 
 
@@ -152,6 +158,7 @@ def _valores(agregado: Agregado, lote: LoteDeteccao, d: dict) -> dict:
         "interferencias": d["interferencias"],
         "sinais": d["sinais"],
         "qualidade_imagem": d["qualidade_imagem"],
+        "data_plantio_estimada": d.get("data_plantio_estimada"),
         "quadros_do_rastreamento": len(agregado.deteccoes),
     }
 
@@ -209,6 +216,24 @@ def _gravar_medidas(arvore: Arvore, agregado: Agregado, lote: LoteDeteccao) -> N
         )
 
 
+def _estimar_plantio(arvore: Arvore, ano: int) -> set[str]:
+    """Grava o ano estimado pela detecção (início do ano, precisão ``estimada``). Devolve os campos
+    mexidos."""
+    arvore.data_plantio = date(ano, 1, 1)
+    arvore.data_plantio_precisao = PrecisaoData.ESTIMADA
+    arvore.data_plantio_fonte = FONTE_PLANTIO_DETECCAO
+    return {"data_plantio", "data_plantio_precisao", "data_plantio_fonte"}
+
+
+def _plantio_substituivel(arvore: Arvore) -> bool:
+    """Sem data, ou com uma estimativa que veio da própria detecção: uma passagem nova pode
+    refiná-la. Data de pessoa ou de importação nunca é trocada."""
+    return arvore.data_plantio is None or (
+        arvore.data_plantio_precisao == PrecisaoData.ESTIMADA
+        and arvore.data_plantio_fonte == FONTE_PLANTIO_DETECCAO
+    )
+
+
 def criar_arvore(
     agregado: Agregado, lote: LoteDeteccao, catalogo: CatalogoEspecies, resolvedor
 ) -> Arvore:
@@ -227,6 +252,8 @@ def criar_arvore(
         ultima_vez_vista_em=_instante(lote),
         observacoes=f"Detectada automaticamente ({lote.projeto_origem} {lote.versao_modelo}).",
     )
+    if agregado.data_plantio_estimada:
+        _estimar_plantio(arvore, agregado.data_plantio_estimada)
     arvore.bairro_id = resolvedor.id_do_ponto(agregado.ponto)
     arvore._bairro_pronto = True  # noqa: SLF001 - bairro já resolvido em memória
     arvore.save()
@@ -254,6 +281,8 @@ def juntar_a_arvore(arvore: Arvore, agregado: Agregado, lote: LoteDeteccao, cata
         elif not arvore.especie_texto_original:
             arvore.especie_texto_original = texto
             campos.add("especie_texto_original")
+    if agregado.data_plantio_estimada and _plantio_substituivel(arvore):
+        campos |= _estimar_plantio(arvore, agregado.data_plantio_estimada)
     arvore.save(update_fields=sorted(campos))
     _gravar_medidas(arvore, agregado, lote)
     # Árvore vista de novo: o sinal de possível remoção pendente deixa de fazer sentido.

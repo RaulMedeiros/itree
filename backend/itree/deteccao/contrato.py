@@ -23,6 +23,7 @@ CONTEXTOS = ("calcada", "canteiro", "praca", "lote_privado", "outro")
 INTERFERENCIAS = ("fiacao", "poste", "fachada", "calcada_danificada")
 SINAIS = ("inclinacao", "galhos_secos", "copa_rala", "morta")
 MAX_CANDIDATAS = 3
+ANO_MINIMO_PLANTIO = 1900
 LIMITE_ERROS_GUARDADOS = 500
 
 # Medida -> (unidade canônica, {unidade aceita: fator para a canônica}, máximo plausível).
@@ -222,6 +223,26 @@ def _medidas(bruto) -> dict:
     return medidas
 
 
+def _ano_plantio(bruto) -> int | None:
+    """Ano estimado do plantio (opcional): inteiro entre 1800 e o ano corrente."""
+    if bruto is None or bruto == "":
+        return None
+    if isinstance(bruto, bool):
+        raise RecusaDeteccao("data_plantio_estimada: informe um ano (AAAA).")
+    try:
+        numero = float(str(bruto).replace(",", "."))
+    except ValueError:
+        raise RecusaDeteccao("data_plantio_estimada: informe um ano (AAAA).") from None
+    if not math.isfinite(numero) or numero != int(numero):
+        raise RecusaDeteccao("data_plantio_estimada: informe um ano (AAAA).")
+    ano = int(numero)
+    if not ANO_MINIMO_PLANTIO <= ano <= date.today().year:
+        raise RecusaDeteccao(
+            f"data_plantio_estimada: o ano deve ficar entre {ANO_MINIMO_PLANTIO} e o ano atual."
+        )
+    return ano
+
+
 def _foto_valida(foto) -> dict:
     if not isinstance(foto, dict):
         raise RecusaDeteccao("fotos: cada foto é um objeto.")
@@ -312,6 +333,7 @@ def validar_deteccao(bruta) -> dict:
         "qualidade_imagem": _numero(
             bruta.get("qualidade_imagem"), "qualidade_imagem", 0, 1, obrigatorio=False
         ),
+        "data_plantio_estimada": _ano_plantio(bruta.get("data_plantio_estimada")),
         "fotos": _fotos(bruta.get("fotos")),
     }
 
@@ -385,6 +407,7 @@ def deteccao_de_registro(registro: dict) -> dict:
         "sinais": registro.get("sinais"),
         "qualidade_imagem": registro.get("qualidade_imagem"),
         "area_copa_m2": registro.get("area_copa_m2"),
+        "data_plantio_estimada": registro.get("data_plantio_estimada"),
         "copa": registro.get("copa"),
         "fotos": registro.get("fotos"),
     }

@@ -236,6 +236,21 @@ describe("assistente com formatos novos", () => {
   });
 });
 
+describe("data de plantio na importação", () => {
+  it("sugere a coluna da data pelo nome e a envia como campo mapeado", async () => {
+    servidor.use(colunas("csv", { colunas: ["x", "y", "data_plantio", "cod"] }));
+    const { usuario, dialogo } = await abrirAssistente(
+      new File(["x"], "arvores.csv", { type: "text/csv" }),
+    );
+    await usuario.type(await within(dialogo).findByLabelText(/Fonte dos dados/), "Cadastro 2022");
+    await usuario.click(within(dialogo).getByRole("button", { name: "Próximo" }));
+    expect(within(dialogo).getByLabelText(/Data de plantio/)).toHaveValue("data_plantio");
+    await usuario.click(within(dialogo).getByRole("button", { name: "Pré-visualizar" }));
+    await vi.waitFor(() => expect(corposCriar).toHaveLength(1));
+    expect(corposCriar[0]).toMatch(/name="campo_data_plantio"\r\n\r\ndata_plantio/);
+  });
+});
+
 describe("modelo de importação salvo", () => {
   async function ate2oPasso() {
     servidor.use(colunas("csv"));

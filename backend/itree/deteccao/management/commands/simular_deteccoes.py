@@ -151,6 +151,12 @@ class Command(BaseCommand):
                 ["galhos_secos", "copa_rala", "inclinacao"], k=sorteio.randint(0, 1)
             ),
             "qualidade_imagem": round(sorteio.uniform(0.55, 0.95), 2),
+            # Metade das detecções estima o ano do plantio (dado sintético do simulador).
+            **(
+                {"data_plantio_estimada": sorteio.randint(2008, timezone.localdate().year - 1)}
+                if sorteio.random() < 0.5
+                else {}
+            ),
         }
 
     def _video(self, sorteio, escolhidas, nomes, envio, semente):
