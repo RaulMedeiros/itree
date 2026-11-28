@@ -270,7 +270,12 @@ def test_escopo_limita_o_tile_na_data(cliente, tecnico_a):
 def test_contagem_de_camada_sem_permissao_vem_nula(cliente, db):
     sem = criar_usuario("sem@itree.teste", [])
     r = _situacao(cliente, sem, ate=_mes(0))
-    assert r == {"arvores": None, "ocorrencias_abertas": None, "alertas": None}
+    assert r == {
+        "arvores": None,
+        "arvores_com_data_plantio": None,
+        "ocorrencias_abertas": None,
+        "alertas": None,
+    }
 
 
 @pytest.mark.parametrize("ate", ["2026-13", "26-03", "abc", "2026-3"])

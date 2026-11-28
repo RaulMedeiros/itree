@@ -1,5 +1,6 @@
 import type { PermissaoEnum } from "@itree/api-client";
 import {
+  ArrowLeftRight,
   BarChart3,
   ClipboardCheck,
   LayoutDashboard,
@@ -92,6 +93,15 @@ export const MODULOS: Modulo[] = [
     rotulo: "Análises e relatórios",
     caminho: "/analises",
     icone: BarChart3,
+    fase: "F3",
+    permissoes: ["relatorios.ler"],
+    spec: "W-09",
+  },
+  {
+    id: "mudancas",
+    rotulo: "Mudanças",
+    caminho: "/mudancas",
+    icone: ArrowLeftRight,
     fase: "F3",
     permissoes: ["relatorios.ler"],
     spec: "W-09",

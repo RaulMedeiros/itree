@@ -6,10 +6,11 @@ nada aqui é usado.
 
 Definições (iguais nos tiles, nas contagens e no histograma):
 
-* **Árvore na data**: cadastrada antes do fim do período (``criado_em``, a data do cadastro no
-  iTree, **não** a do plantio) e ainda não removida nele. A remoção é a primeira vez em que o
-  histórico (pghistory) registra a árvore fora da situação ``ativa``. No intervalo, só as
-  cadastradas a partir de ``desde``.
+* **Árvore na data**: existente antes do fim do período e ainda não removida nele. A data da
+  árvore é a de plantio (``data_plantio``) quando ela existe e, se não, a do cadastro no iTree
+  (``criado_em``). Data de plantio só com mês ou ano vale pelo **início** do período (a data
+  guardada já é o início). A remoção é a primeira vez em que o histórico (pghistory) registra a
+  árvore fora da situação ``ativa``. No intervalo, só as de data a partir de ``desde``.
 * **Condição na data**: a da última inspeção validada, com a condição aplicada ao cadastro, até o
   fim do período. Sem ela, "não avaliada".
 * **Ocorrência aberta na data**: registrada antes do fim do período e ainda não concluída nem
@@ -40,7 +41,12 @@ class Periodo:
         return self.inicio or _primeiro_do_mes(self.fim, -1)
 
     def parametros(self) -> dict:
-        valores = {"t_fim": self.fim, "finais": FINAIS}
+        valores = {
+            "t_fim": self.fim,
+            "finais": FINAIS,
+            # A data de plantio é um dia do calendário local, não um instante em UTC.
+            "fuso": timezone.get_current_timezone_name(),
+        }
         if self.inicio is not None:
             valores["t_inicio"] = self.inicio
         return valores
@@ -102,14 +108,21 @@ ULTIMA_INSPECAO = (
 )
 
 
+def data_da_arvore(a: str = "a") -> str:
+    """Instante SQL em que a árvore ``a`` passa a existir na linha do tempo: o início do dia da
+    data de plantio, no fuso local, ou, sem ela, o cadastro (``criado_em``)."""
+    return f"COALESCE(({a}.data_plantio::timestamp AT TIME ZONE %(fuso)s), {a}.criado_em)"
+
+
 def arvore_na_data(periodo: Periodo, a: str = "a") -> str:
-    """Condição SQL: a árvore ``a`` existia (cadastrada e não removida) no período."""
+    """Condição SQL: a árvore ``a`` existia (plantada ou cadastrada, e não removida) no período."""
+    data = data_da_arvore(a)
     clausulas = [
-        f"{a}.criado_em < %(t_fim)s",
+        f"{data} < %(t_fim)s",
         f"({a}.situacao = 'ativa' OR {_REMOVIDA_EM.format(a=a)} >= %(t_fim)s)",
     ]
     if periodo.inicio is not None:
-        clausulas.append(f"{a}.criado_em >= %(t_inicio)s")
+        clausulas.append(f"{data} >= %(t_inicio)s")
     return " AND ".join(clausulas)
 
 

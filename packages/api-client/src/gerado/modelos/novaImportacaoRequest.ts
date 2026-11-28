@@ -27,4 +27,6 @@ export interface NovaImportacaoRequest {
   campo_altura?: string;
   campo_dap?: string;
   campo_precisao?: string;
+  /** Coluna com a data de plantio: dd/mm/aaaa, aaaa-mm-dd, mm/aaaa ou aaaa (o formato define a precisão). */
+  campo_data_plantio?: string;
 }

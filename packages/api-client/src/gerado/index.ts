@@ -19,6 +19,7 @@ export * from './integracoes/integracoes';
 export * from './macrozoneamento/macrozoneamento';
 export * from './mapa/mapa';
 export * from './modelos-importacao/modelos-importacao';
+export * from './mudancas/mudancas';
 export * from './notificacoes/notificacoes';
 export * from './ocorrencias/ocorrencias';
 export * from './operacoes-em-lote/operacoes-em-lote';

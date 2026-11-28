@@ -7,9 +7,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { formatarDataCurta } from "../../util/formatos";
-
-/** Paleta categórica validada (azul, laranja): passa nos testes de daltonismo. */
-const CORES_SERIES = ["#2a78d6", "#eb6834"];
+import { CORES_SERIES } from "./cores";
 
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 

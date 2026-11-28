@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AreaVerdeResumo } from './areaVerdeResumo';
+import type { ArvoreDataPlantioPrecisao } from './arvoreDataPlantioPrecisao';
 import type { ArvoreLocalizacaoOrigem } from './arvoreLocalizacaoOrigem';
 import type { ArvoreLote } from './arvoreLote';
 import type { EspecieCartao } from './especieCartao';
@@ -86,4 +87,20 @@ export interface Arvore {
   observacoes?: string;
   /** @nullable */
   confirmada_em?: string | null;
+  /** @nullable */
+  data_plantio?: string | null;
+  /**
+     * Dia, mês, ano ou estimada; vazia quando não há data de plantio.
+     *
+     * * `dia` - Dia
+     * * `mes` - Mês
+     * * `ano` - Ano
+     * * `estimada` - Estimada
+     */
+  data_plantio_precisao?: typeof ArvoreDataPlantioPrecisao[keyof typeof ArvoreDataPlantioPrecisao];
+  /**
+     * De onde veio a data: "inventário", "importação: <fonte>", "informada em campo" ou "estimada pela detecção".
+     * @maxLength 200
+     */
+  data_plantio_fonte?: string;
 }

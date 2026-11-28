@@ -54,6 +54,7 @@ contrato, guarda as fotos aceitas e registra o lote.
 | `interferencias` | lista de `fiacao`, `poste`, `fachada`, `calcada_danificada` | |
 | `sinais` | lista de `inclinacao`, `galhos_secos`, `copa_rala`, `morta` | São sinais **aparentes na imagem**, não diagnóstico. |
 | `qualidade_imagem` | número de 0 a 1, opcional | |
+| `data_plantio_estimada` | ano `AAAA` (1900 até o ano atual), opcional | Ano em que a árvore parece ter sido plantada. Vira a **data de plantio** da árvore com precisão `estimada` (início do ano) e fonte "estimada pela detecção". Em várias detecções do mesmo rastreamento vale a mediana. Só preenche árvore **sem data** ou com uma estimativa anterior da própria detecção: data informada por pessoa ou importada nunca é trocada. Alimenta a linha do tempo do mapa e a tela Mudanças. |
 | `fotos` | lista (até 5, configurável) | Ver abaixo. |
 
 ### Fotos e privacidade (LGPD)
@@ -132,6 +133,7 @@ afeta o OIDC** (pessoas continuam entrando com `Authorization: Bearer`).
       "interferencias": ["fiacao"],
       "sinais": ["galhos_secos"],
       "qualidade_imagem": 0.82,
+      "data_plantio_estimada": 2018,
       "fotos": [
         {"arquivo": "fotos/d-000123-1.jpg", "capturada_em": "2026-11-20T10:21:00-03:00", "anonimizada": true}
       ]
@@ -214,6 +216,7 @@ texto separado por vírgula. Atalhos planos: `id_deteccao`, `especie_sugerida` +
         "especies": [{"nome_cientifico": "Licania tomentosa", "probabilidade": 0.71}],
         "altura_m": 8.5,
         "dap_cm": 24,
+        "data_plantio_estimada": 2018,
         "contexto": "calcada",
         "interferencias": ["fiacao"],
         "sinais": ["galhos_secos"],

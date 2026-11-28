@@ -87,6 +87,7 @@ import { CriarTarefasDialogo } from "../tarefas/CriarTarefasDialogo";
 import { PosteMaisProximo } from "../../componentes/PosteMaisProximo";
 import { CadeiasDaArvore } from "./CadeiasDaArvore";
 import { invalidarCaminhos } from "../../util/cache";
+import { fraseDataPlantio, interpretarDataPlantio, textoDataPlantio } from "../../util/dataPlantio";
 
 type Aba =
   | "resumo"
@@ -421,6 +422,29 @@ function Resumo({ arvore, aoAdicionarFoto }: { arvore: Arvore; aoAdicionarFoto: 
           </Item>
           <Item rotulo="Endereço">{arvore.endereco || "—"}</Item>
           <Item rotulo="Bairro">{arvore.bairro?.nome ?? "Fora dos bairros cadastrados"}</Item>
+          <Item rotulo="Plantio">
+            {arvore.data_plantio ? (
+              <>
+                <span data-testid="data-plantio">
+                  {fraseDataPlantio(arvore.data_plantio, arvore.data_plantio_precisao)}
+                </span>
+                {arvore.data_plantio_precisao === "estimada" && (
+                  <span className="ml-1.5 align-middle">
+                    <Selo tom="atencao">Estimada</Selo>
+                  </span>
+                )}
+                {arvore.data_plantio_fonte && (
+                  <p className="mt-0.5 text-xs text-texto-suave">
+                    Fonte: {arvore.data_plantio_fonte}
+                  </p>
+                )}
+              </>
+            ) : (
+              <span className="text-texto-suave">
+                Sem data de plantio; a linha do tempo do mapa usa a data do cadastro.
+              </span>
+            )}
+          </Item>
           {arvore.em_area_verde && (
             <Item rotulo="Em área verde">
               {arvore.em_area_verde.nome}{" "}
@@ -947,6 +971,12 @@ function EditarDialogo({ arvore, aoFechar }: { arvore: Arvore; aoFechar: () => v
   const [estado, setEstado] = useState(arvore.especie_estado ?? "nao_identificada");
   const [endereco, setEndereco] = useState(arvore.endereco ?? "");
   const [observacoes, setObservacoes] = useState(arvore.observacoes ?? "");
+  const [plantio, setPlantio] = useState(
+    textoDataPlantio(arvore.data_plantio, arvore.data_plantio_precisao).replace("c. ", ""),
+  );
+  const [plantioEstimado, setPlantioEstimado] = useState(
+    arvore.data_plantio_precisao === "estimada",
+  );
   const [ponto, setPonto] = useState<Ponto | null>(arvore.localizacao ?? null);
   const [motivo, setMotivo] = useState("");
   const atualizar = useArvoresAtualizar<ErroApi>();
@@ -955,6 +985,16 @@ function EditarDialogo({ arvore, aoFechar }: { arvore: Arvore; aoFechar: () => v
   const localMudou =
     ponto?.latitude !== arvore.localizacao?.latitude ||
     ponto?.longitude !== arvore.localizacao?.longitude;
+  // Texto vazio apaga a data; texto fora dos formatos aceitos trava o botão e explica.
+  const plantioLido = plantio.trim() ? interpretarDataPlantio(plantio) : null;
+  const plantioInvalido = plantio.trim() !== "" && plantioLido === null;
+  const plantioAtual = textoDataPlantio(arvore.data_plantio, arvore.data_plantio_precisao).replace(
+    "c. ",
+    "",
+  );
+  const plantioMudou =
+    plantio.trim() !== plantioAtual ||
+    plantioEstimado !== (arvore.data_plantio_precisao === "estimada");
   const exigeMotivo =
     (arvore.especie_estado === "confirmada" &&
       (especie !== (arvore.especie?.id ?? "") || estado !== "confirmada")) ||
@@ -971,6 +1011,14 @@ function EditarDialogo({ arvore, aoFechar }: { arvore: Arvore; aoFechar: () => v
           endereco,
           observacoes,
           ...(localMudou && ponto ? { localizacao: ponto } : {}),
+          ...(plantioMudou
+            ? plantioLido
+              ? {
+                  data_plantio: plantioLido.data,
+                  data_plantio_precisao: plantioEstimado ? "estimada" : plantioLido.precisao,
+                }
+              : { data_plantio: null }
+            : {}),
           motivo: motivo.trim() || undefined,
         },
       },
@@ -992,7 +1040,7 @@ function EditarDialogo({ arvore, aoFechar }: { arvore: Arvore; aoFechar: () => v
           <Botao
             type="submit"
             form="form-editar-arvore"
-            disabled={atualizar.isPending || (exigeMotivo && !motivo.trim())}
+            disabled={atualizar.isPending || plantioInvalido || (exigeMotivo && !motivo.trim())}
           >
             Salvar
           </Botao>
@@ -1050,6 +1098,39 @@ function EditarDialogo({ arvore, aoFechar }: { arvore: Arvore; aoFechar: () => v
               value={observacoes}
               onChange={(e) => setObservacoes(e.target.value)}
             />
+          )}
+        </Campo>
+        <Campo
+          rotulo="Data de plantio"
+          ajuda={
+            plantioInvalido
+              ? undefined
+              : "Opcional. Use dd/mm/aaaa, mm/aaaa ou aaaa: o formato define a precisão."
+          }
+          erros={
+            plantioInvalido
+              ? ["Use dd/mm/aaaa, mm/aaaa ou aaaa, sem data no futuro."]
+              : (erros.data_plantio ?? erros.data_plantio_precisao)
+          }
+        >
+          {(p) => (
+            <div className="flex flex-wrap items-center gap-3">
+              <Entrada
+                {...p}
+                className="w-44"
+                placeholder="ex.: 2019 ou 03/2019"
+                value={plantio}
+                onChange={(e) => setPlantio(e.target.value)}
+              />
+              <label className="flex items-center gap-1.5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={plantioEstimado}
+                  onChange={(e) => setPlantioEstimado(e.target.checked)}
+                />
+                Data estimada
+              </label>
+            </div>
           )}
         </Campo>
         <SeletorLocalizacao valor={ponto} aoMudar={setPonto} erros={erros.localizacao} />

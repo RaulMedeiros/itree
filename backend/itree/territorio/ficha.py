@@ -29,6 +29,7 @@ from itree.indicadores import (
     imoveis_indicadores,
     instantaneos,
     manejo_urbfor,
+    mudancas,
     populacao_indicadores,
 )
 from itree.indicadores import (
@@ -706,6 +707,7 @@ def montar(
             "ocorrencias_mensais": _serie_ocorrencias(ocorrencias, hoje),
         },
         "ranking": _ranking(bairro, usuario, arvores_escopo, ocorrencias_escopo, hoje, agora),
+        "mudancas": mudancas.resumo_do_bairro(bairro, usuario, hoje, contagem),
     }
 
 

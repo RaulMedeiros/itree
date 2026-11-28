@@ -3110,8 +3110,9 @@ paths:
       description: |-
         Séries mensais leves para o histograma da linha do tempo, com o escopo do usuário.
 
-        Cada série só aparece para quem pode ler a camada correspondente. As árvores contam por data de
-        cadastro no iTree (`criado_em`), não por data de plantio.
+        Cada série só aparece para quem pode ler a camada correspondente. As árvores contam pela data
+        de plantio (`data_plantio`) quando ela existe e, se não, pela data de cadastro no iTree
+        (`criado_em`), a mesma regra da situação na data.
       parameters:
       - in: query
         name: bairro
@@ -3401,6 +3402,50 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/mudancas:
+    get:
+      operationId: mudancas_listar
+      description: |-
+        Ganhos e perdas de árvores por bairro e na cidade, com a série mensal. Só bairros com
+        movimento no período aparecem na lista; o total soma tudo o que o escopo enxerga.
+      parameters:
+      - in: query
+        name: bairro
+        schema:
+          type: string
+        description: Só este bairro (opcional).
+      - in: query
+        name: contagem
+        schema:
+          type: string
+          enum:
+          - confirmadas
+          - todas
+        description: 'Quais árvores entram nas contagens: `todas` (padrão, inclui
+          as detectadas automaticamente e ainda sem revisão) ou `confirmadas` (só
+          as confirmadas por inspeção ou revisão humana). A resposta traz as duas
+          contagens quando se aplica.'
+      - in: query
+        name: fim
+        schema:
+          type: string
+        description: 'AAAA-MM-DD (padrão: hoje)'
+      - in: query
+        name: inicio
+        schema:
+          type: string
+        description: 'AAAA-MM-DD (padrão: 12 meses atrás)'
+      tags:
+      - mudancas
+      security:
+      - oidc: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mudancas'
+          description: ''
   /api/v1/notificacoes:
     get:
       operationId: notificacoes_listar
@@ -5172,6 +5217,26 @@ components:
           type: string
           format: date-time
           nullable: true
+        data_plantio:
+          type: string
+          format: date
+          nullable: true
+        data_plantio_precisao:
+          description: |-
+            Dia, mês, ano ou estimada; vazia quando não há data de plantio.
+
+            * `dia` - Dia
+            * `mes` - Mês
+            * `ano` - Ano
+            * `estimada` - Estimada
+          oneOf:
+          - $ref: '#/components/schemas/DataPlantioPrecisaoEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        data_plantio_fonte:
+          type: string
+          description: 'De onde veio a data: "inventário", "importação: <fonte>",
+            "informada em campo" ou "estimada pela detecção".'
+          maxLength: 200
       required:
       - atualizado_em
       - bairro
@@ -5449,6 +5514,26 @@ components:
           type: string
           format: date-time
           nullable: true
+        data_plantio:
+          type: string
+          format: date
+          nullable: true
+        data_plantio_precisao:
+          description: |-
+            Dia, mês, ano ou estimada; vazia quando não há data de plantio.
+
+            * `dia` - Dia
+            * `mes` - Mês
+            * `ano` - Ano
+            * `estimada` - Estimada
+          oneOf:
+          - $ref: '#/components/schemas/DataPlantioPrecisaoEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        data_plantio_fonte:
+          type: string
+          description: 'De onde veio a data: "inventário", "importação: <fonte>",
+            "informada em campo" ou "estimada pela detecção".'
+          maxLength: 200
         motivo:
           type: string
           writeOnly: true
@@ -6162,6 +6247,18 @@ components:
       - criterios
       - gerado_em
       - metodo_percentil
+    DataPlantioPrecisaoEnum:
+      enum:
+      - dia
+      - mes
+      - ano
+      - estimada
+      type: string
+      description: |-
+        * `dia` - Dia
+        * `mes` - Mês
+        * `ano` - Ano
+        * `estimada` - Estimada
     DecisaoDecisaoEnum:
       enum:
       - aceita
@@ -7285,12 +7382,18 @@ components:
           $ref: '#/components/schemas/FichaGraficos'
         ranking:
           $ref: '#/components/schemas/FichaRanking'
+        mudancas:
+          allOf:
+          - $ref: '#/components/schemas/ResumoMudancas'
+          description: Ganhos, perdas e saldo de árvores nos últimos 12 meses (tela
+            Mudanças).
       required:
       - bairro
       - cartoes
       - gerado_em
       - graficos
       - macrozoneamento
+      - mudancas
       - ranking
       - regra_3_30_300
     FichaBairro:
@@ -8569,6 +8672,57 @@ components:
       - dados
       - erros
       - indice
+    LinhaMudanca:
+      type: object
+      properties:
+        territorio_id:
+          type: string
+          format: uuid
+          nullable: true
+        nome:
+          type: string
+        plantadas:
+          type: integer
+        novas_deteccao:
+          type: integer
+        novas_cadastro:
+          type: integer
+        removidas:
+          type: integer
+        mortas:
+          type: integer
+        possiveis_remocoes:
+          type: integer
+        pontos_berco_vazio:
+          type: integer
+        pontos_toco:
+          type: integer
+        mudas_urbfor:
+          type: integer
+        ganhos:
+          type: integer
+        perdas:
+          type: integer
+        saldo:
+          type: integer
+        movimento:
+          type: integer
+      required:
+      - ganhos
+      - mortas
+      - movimento
+      - mudas_urbfor
+      - nome
+      - novas_cadastro
+      - novas_deteccao
+      - perdas
+      - plantadas
+      - pontos_berco_vazio
+      - pontos_toco
+      - possiveis_remocoes
+      - removidas
+      - saldo
+      - territorio_id
     Localizacao:
       type: object
       properties:
@@ -9278,6 +9432,42 @@ components:
       description: |-
         * `criar` - Criar só as novas
         * `atualizar` - Criar as novas e atualizar as existentes
+    Mudancas:
+      type: object
+      properties:
+        periodo:
+          $ref: '#/components/schemas/PeriodoMudancasTela'
+        contagem:
+          type: string
+        calculado_em:
+          type: string
+          format: date-time
+        cidade:
+          $ref: '#/components/schemas/LinhaMudanca'
+        bairros:
+          type: array
+          items:
+            $ref: '#/components/schemas/LinhaMudanca'
+        serie_mensal:
+          $ref: '#/components/schemas/SerieMensalMudancas'
+        definicao:
+          type: string
+        ressalvas:
+          type: array
+          items:
+            type: string
+        fonte:
+          type: string
+      required:
+      - bairros
+      - calculado_em
+      - cidade
+      - contagem
+      - definicao
+      - fonte
+      - periodo
+      - ressalvas
+      - serie_mensal
     Notificacao:
       type: object
       properties:
@@ -9404,6 +9594,10 @@ components:
           type: string
         campo_precisao:
           type: string
+        campo_data_plantio:
+          type: string
+          description: 'Coluna com a data de plantio: dd/mm/aaaa, aaaa-mm-dd, mm/aaaa
+            ou aaaa (o formato define a precisão).'
       required:
       - arquivo
       - fonte
@@ -10416,6 +10610,26 @@ components:
           type: string
           format: date-time
           nullable: true
+        data_plantio:
+          type: string
+          format: date
+          nullable: true
+        data_plantio_precisao:
+          description: |-
+            Dia, mês, ano ou estimada; vazia quando não há data de plantio.
+
+            * `dia` - Dia
+            * `mes` - Mês
+            * `ano` - Ano
+            * `estimada` - Estimada
+          oneOf:
+          - $ref: '#/components/schemas/DataPlantioPrecisaoEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        data_plantio_fonte:
+          type: string
+          description: 'De onde veio a data: "inventário", "importação: <fonte>",
+            "informada em campo" ou "estimada pela detecção".'
+          maxLength: 200
         motivo:
           type: string
           writeOnly: true
@@ -10719,6 +10933,30 @@ components:
         * `diaria` - Diária
         * `semanal` - Semanal
         * `mensal` - Mensal
+    PeriodoMudancas:
+      type: object
+      properties:
+        inicio:
+          type: string
+          format: date
+        fim:
+          type: string
+          format: date
+      required:
+      - fim
+      - inicio
+    PeriodoMudancasTela:
+      type: object
+      properties:
+        inicio:
+          type: string
+          format: date
+        fim:
+          type: string
+          format: date
+      required:
+      - fim
+      - inicio
     PermissaoEnum:
       enum:
       - mapa.ler
@@ -11255,6 +11493,52 @@ components:
       - ambiguas
       - duplicatas
       - sem_mudanca
+    ResumoMudancas:
+      type: object
+      description: Cartão da ficha do bairro (últimos 12 meses).
+      properties:
+        periodo:
+          $ref: '#/components/schemas/PeriodoMudancas'
+        ganhos:
+          type: integer
+        perdas:
+          type: integer
+        saldo:
+          type: integer
+        plantadas:
+          type: integer
+        novas_deteccao:
+          type: integer
+        novas_cadastro:
+          type: integer
+        removidas:
+          type: integer
+        mortas:
+          type: integer
+        possiveis_remocoes:
+          type: integer
+        definicao:
+          type: string
+        ressalvas:
+          type: array
+          items:
+            type: string
+        fonte:
+          type: string
+      required:
+      - definicao
+      - fonte
+      - ganhos
+      - mortas
+      - novas_cadastro
+      - novas_deteccao
+      - perdas
+      - periodo
+      - plantadas
+      - possiveis_remocoes
+      - removidas
+      - ressalvas
+      - saldo
     RiscoRequest:
       type: object
       properties:
@@ -11411,6 +11695,35 @@ components:
       description: |-
         * `altura` - altura
         * `dap` - dap
+    SerieMensalMudancas:
+      type: object
+      properties:
+        meses:
+          type: array
+          items:
+            type: string
+        series:
+          type: array
+          items:
+            $ref: '#/components/schemas/SerieMudanca'
+      required:
+      - meses
+      - series
+    SerieMudanca:
+      type: object
+      properties:
+        id:
+          type: string
+        rotulo:
+          type: string
+        valores:
+          type: array
+          items:
+            type: integer
+      required:
+      - id
+      - rotulo
+      - valores
     SerieTemporalMapa:
       type: object
       properties:
@@ -11574,6 +11887,11 @@ components:
         arvores:
           type: integer
           nullable: true
+        arvores_com_data_plantio:
+          type: integer
+          nullable: true
+          description: Das árvores contadas, quantas entraram pela data de plantio;
+            as demais entraram pela data de cadastro.
         ocorrencias_abertas:
           type: integer
           nullable: true
@@ -11583,6 +11901,7 @@ components:
       required:
       - alertas
       - arvores
+      - arvores_com_data_plantio
       - ocorrencias_abertas
     SituacaoSinalRemocaoEnum:
       enum:

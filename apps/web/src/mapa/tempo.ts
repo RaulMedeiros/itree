@@ -4,7 +4,7 @@ const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "o
 
 export interface MesDaSerie {
   mes: string;
-  /** Árvores cadastradas no mês; nulo quando o usuário não pode ler a camada. */
+  /** Árvores plantadas (ou, sem data de plantio, cadastradas) no mês; nulo quando o usuário não pode ler a camada. */
   arvores: number | null;
   /** Ocorrências registradas no mês; nulo sem permissão. */
   ocorrencias: number | null;

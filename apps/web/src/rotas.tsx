@@ -49,6 +49,7 @@ import { VisaoGeralPagina } from "./paginas/visao-geral/VisaoGeralPagina";
 import { AlertaDetalhePagina } from "./paginas/alertas/AlertaDetalhePagina";
 import { AlertasPagina } from "./paginas/alertas/AlertasPagina";
 import { AnalisesPagina } from "./paginas/analises/AnalisesPagina";
+import { MudancasPagina } from "./paginas/mudancas/MudancasPagina";
 import { AjudaPagina } from "./paginas/ajuda/AjudaPagina";
 import { BairroFichaPagina } from "./paginas/bairros/BairroFichaPagina";
 import { BairrosPagina } from "./paginas/bairros/BairrosPagina";
@@ -666,6 +667,21 @@ const analises = createRoute({
   ),
 });
 
+const mudancas = createRoute({
+  getParentRoute: () => autenticado,
+  path: "mudancas",
+  validateSearch: z.object({
+    inicio: dataOpcionalF2,
+    fim: dataOpcionalF2,
+    contagem: contagemOpcional,
+  }),
+  component: () => (
+    <Exige permissao="relatorios.ler">
+      <MudancasPagina />
+    </Exige>
+  ),
+});
+
 const pesoOpcional = z.coerce.number().int().min(0).max(5).optional().catch(undefined);
 
 const planejamento = createRoute({
@@ -709,6 +725,7 @@ const integracoes = createRoute({
 
 const ENTREGUES = new Set([
   "analises",
+  "mudancas",
   "planejamento",
   "administracao",
   "mapa",
@@ -791,6 +808,7 @@ const arvore = raiz.addChildren([
     tarefas.addChildren([tarefasLista, tarefaDetalhe]),
     alertas.addChildren([alertasLista, alertaDetalhe]),
     analises,
+    mudancas,
     planejamento,
     notificacoes,
     ajuda,

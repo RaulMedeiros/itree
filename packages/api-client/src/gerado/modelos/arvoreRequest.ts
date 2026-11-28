@@ -5,6 +5,7 @@
  * API do painel web e do aplicativo de campo.
  * OpenAPI spec version: 0.1.0
  */
+import type { ArvoreRequestDataPlantioPrecisao } from './arvoreRequestDataPlantioPrecisao';
 import type { ArvoreRequestLocalizacaoOrigem } from './arvoreRequestLocalizacaoOrigem';
 import type { EstadoEspecieEnum } from './estadoEspecieEnum';
 import type { LocalizacaoRequest } from './localizacaoRequest';
@@ -33,6 +34,22 @@ export interface ArvoreRequest {
   observacoes?: string;
   /** @nullable */
   confirmada_em?: string | null;
+  /** @nullable */
+  data_plantio?: string | null;
+  /**
+     * Dia, mês, ano ou estimada; vazia quando não há data de plantio.
+     *
+     * * `dia` - Dia
+     * * `mes` - Mês
+     * * `ano` - Ano
+     * * `estimada` - Estimada
+     */
+  data_plantio_precisao?: typeof ArvoreRequestDataPlantioPrecisao[keyof typeof ArvoreRequestDataPlantioPrecisao];
+  /**
+     * De onde veio a data: "inventário", "importação: <fonte>", "informada em campo" ou "estimada pela detecção".
+     * @maxLength 200
+     */
+  data_plantio_fonte?: string;
   /** @maxLength 500 */
   motivo?: string;
 }

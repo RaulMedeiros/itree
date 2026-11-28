@@ -13,6 +13,8 @@ const ESPERA_DO_CONTROLE_MS = 200;
 
 export interface ContagensNaData {
   arvores: number | null;
+  /** Das árvores contadas, as que entram pela data de plantio (as demais, pelo cadastro). */
+  arvores_com_data_plantio?: number | null;
   ocorrencias_abertas: number | null;
   alertas: number | null;
 }
@@ -271,8 +273,14 @@ export function ControleTempo({
         <ul className="flex flex-wrap gap-x-3 gap-y-0.5" aria-label="Contagens do período">
           {contagens.arvores !== null && (
             <li>
-              {intervalo ? "Árvores cadastradas no período" : "Árvores na data"}:{" "}
+              {intervalo ? "Árvores plantadas ou cadastradas no período" : "Árvores na data"}:{" "}
               <strong>{numero(contagens.arvores)}</strong>
+            </li>
+          )}
+          {contagens.arvores !== null && contagens.arvores_com_data_plantio != null && (
+            <li data-testid="origem-da-data" className="text-texto-suave">
+              {numero(contagens.arvores_com_data_plantio)} com data de plantio; o resto pela data de
+              cadastro
             </li>
           )}
           {contagens.ocorrencias_abertas !== null && (
@@ -289,8 +297,8 @@ export function ControleTempo({
       )}
       {!compacto && (
         <p className="text-[11px] text-texto-suave">
-          Árvores pela data de cadastro no iTree (não a do plantio) e a condição da última inspeção
-          validada até a data.
+          Árvores pela data de plantio, quando existe, e senão pela data de cadastro no iTree; e a
+          condição da última inspeção validada até a data.
         </p>
       )}
     </section>
@@ -376,7 +384,7 @@ function Histograma({
             className="inline-block size-2 rounded-[2px]"
             style={{ background: CORES_CONDICAO.boa }}
           />
-          Árvores cadastradas por mês
+          Árvores plantadas ou cadastradas por mês
         </span>
         <span className="flex items-center gap-1">
           <span

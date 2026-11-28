@@ -15,6 +15,7 @@ from itree.evidencias.views import EvidenciaViewSet
 from itree.iluminacao import views as iluminacao
 from itree.imoveis.views import zona as macrozoneamento_zona
 from itree.indicadores.implantacao import primeiros_passos
+from itree.indicadores.mudancas import mudancas
 from itree.indicadores.views import (
     arborizacao_entorno_geojson,
     painel,
@@ -74,6 +75,7 @@ api_v1 = [
     path("mapa/selecao", mapa_selecao.selecao, name="mapa-selecao"),
     path("mapa/selecao/exportar", mapa_selecao.selecao_exportar, name="mapa-selecao-exportar"),
     path("indicadores/painel", painel, name="indicadores-painel"),
+    path("mudancas", mudancas, name="mudancas"),
     path("implantacao/primeiros-passos", primeiros_passos, name="implantacao-primeiros-passos"),
     path(
         "indicadores/externos/arborizacao-entorno",

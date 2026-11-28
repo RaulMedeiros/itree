@@ -11,6 +11,7 @@ import type { FichaGraficos } from './fichaGraficos';
 import type { FichaMacrozoneamento } from './fichaMacrozoneamento';
 import type { FichaRanking } from './fichaRanking';
 import type { FichaRegra330300 } from './fichaRegra330300';
+import type { ResumoMudancas } from './resumoMudancas';
 
 export interface Ficha {
   gerado_em: string;
@@ -20,4 +21,6 @@ export interface Ficha {
   macrozoneamento: FichaMacrozoneamento | null;
   graficos: FichaGraficos;
   ranking: FichaRanking;
+  /** Ganhos, perdas e saldo de árvores nos últimos 12 meses (tela Mudanças). */
+  mudancas: ResumoMudancas;
 }

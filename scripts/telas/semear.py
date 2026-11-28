@@ -84,6 +84,21 @@ for nome, comuns, familia, nativa in ESPECIES:
 RUAS = ["Rua das Mangueiras", "Av. Beira-Mar", "Rua do Ipê", "Rua Sintética", "Av. Central",
         "Travessa do Oiti", "Rua das Flores", "Praça da Árvore"]
 registros = []
+
+
+def plantio_sintetico():
+    """Data de plantio SINTÉTICA, com precisão variada (dia, mês, ano) ou vazia (≈ 40%)."""
+    sorteio = random.random()
+    if sorteio < 0.40:
+        return ""
+    data = hoje - timedelta(days=random.randint(20, 3300))
+    if sorteio < 0.70:
+        return data.strftime("%d/%m/%Y")
+    if sorteio < 0.85:
+        return data.strftime("%m/%Y")
+    return str(data.year)
+
+
 for i in range(1, 241):
     lon = -38.5495 + random.random() * 0.029
     lat = -3.7495 + random.random() * 0.0095
@@ -95,9 +110,10 @@ for i in range(1, 241):
         "cod": f"INV-{i:04d}", "lat": f"{lat:.6f}", "lon": f"{lon:.6f}", "esp": nome,
         "alt": f"{random.uniform(3, 16):.1f}", "dap": f"{random.uniform(10, 70):.0f}",
         "end": f"{random.choice(RUAS)}, {random.randint(10, 990)}",
+        "plantio": plantio_sintetico(),
     })
 mapeamento = {"latitude": "lat", "longitude": "lon", "id_externo": "cod", "especie": "esp",
-              "altura": "alt", "dap": "dap", "endereco": "end"}
+              "altura": "alt", "dap": "dap", "endereco": "end", "data_plantio": "plantio"}
 linhas = importacao.interpretar(registros, mapeamento, 4326, fonte_ids="Inventário sintético 2024")
 lote = LoteImportacao.objects.create(
     arquivo_nome="inventario-sintetico-2024.csv", formato="csv", fonte="Inventário sintético 2024",
@@ -388,5 +404,43 @@ for a in Arvore.objects.all():
     if limite is not None and quando >= limite:
         quando = limite - timedelta(days=random.randint(1, 30))
     Arvore.objects.filter(pk=a.pk).update(criado_em=quando)
+    # Uma árvore não é plantada depois de cadastrada: a data de plantio sintética que passar do
+    # cadastro recua para antes dele, mantendo a precisão (mês e ano voltam ao início do período).
+    if a.data_plantio and a.data_plantio > timezone.localtime(quando).date():
+        novo = timezone.localtime(quando).date() - timedelta(days=random.randint(1, 400))
+        if a.data_plantio_precisao == "ano":
+            novo = novo.replace(month=1, day=1)
+        elif a.data_plantio_precisao == "mes":
+            novo = novo.replace(day=1)
+        Arvore.objects.filter(pk=a.pk).update(data_plantio=novo)
+
+# --- Mudanças: remoções e mortes SINTÉTICAS espalhadas em 18 meses -----------------------------
+# A tela Mudanças lê o histórico (pghistory). O carimbo dos eventos é o do momento da semeadura,
+# então aqui eles são recuados para datas depois do cadastro de cada árvore. A trilha é só de
+# inserção; pgtrigger.ignore() é o que o teste automatizado também usa para recuar o relógio.
+import pgtrigger
+from django.apps import apps
+
+Evento = apps.get_model("inventario", "ArvoreEvent")
+sem_condicao = [a for a in arvores if a not in com_condicao]
+for a in random.sample(sem_condicao, 14):
+    with pghistory.context(evento="remocao_sintetica"):
+        a.situacao = "excluida"
+        a.motivo_situacao = "Remoção SINTÉTICA de demonstração (tela Mudanças)."
+        a.save(update_fields=["situacao", "motivo_situacao", "atualizado_em"])
+    a.refresh_from_db()
+    dias = max(2, (agora - a.criado_em).days)
+    quando = a.criado_em + timedelta(days=random.randint(1, dias - 1))
+    with pgtrigger.ignore():
+        Evento.objects.filter(pgh_obj_id=a.pk, situacao="excluida").exclude(
+            pgh_label="insert"
+        ).update(pgh_created_at=quando)
+# Mortes aparentes: o evento da condição "morta" passa para a data da inspeção que a originou.
+for a in com_condicao:
+    if a.condicao_aparente == "morta":
+        with pgtrigger.ignore():
+            Evento.objects.filter(pgh_obj_id=a.pk, condicao_aparente="morta").exclude(
+                pgh_label="insert"
+            ).update(pgh_created_at=a.condicao_aparente_em)
 
 print("árvores", Arvore.objects.count(), "ocorrências", Ocorrencia.objects.count(), "tarefas", Tarefa.objects.count())

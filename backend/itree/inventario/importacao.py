@@ -10,6 +10,7 @@ import logging
 import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
 import pghistory
@@ -24,7 +25,7 @@ from itree.contas.acesso import area_do_escopo, filtrar_por_escopo
 from itree.core.geo import ResolvedorDeBairro
 from itree.territorio.models import Territorio
 
-from . import duplicidades
+from . import datas_plantio, duplicidades
 from .leitura_arquivos import LIMITE_LINHAS, ErroArquivo, ler_registros
 from .models import (
     UNIDADES_POR_TIPO,
@@ -40,6 +41,7 @@ from .models import (
     OrigemLocalizacao,
     OrigemRegistro,
     OrigemValor,
+    PrecisaoData,
     SituacaoArvore,
     TipoMedida,
 )
@@ -64,6 +66,7 @@ CAMPOS_MAPEAVEIS = {
     "altura": "Altura (m)",
     "dap": "DAP (cm)",
     "precisao": "Precisão da localização (m)",
+    "data_plantio": "Data de plantio",
 }
 
 
@@ -153,6 +156,7 @@ ROTULOS_DIFERENCA = {
     "localizacao": "Localização",
     "altura": "Altura (m)",
     "dap": "DAP (cm)",
+    "data_plantio": "Data de plantio",
 }
 MEDIDAS_DA_FONTE = ((TipoMedida.ALTURA, "altura"), (TipoMedida.DAP, "dap"))
 ESTADOS_ESPECIE_ATUALIZAVEIS = (EstadoEspecie.INFORMADA, EstadoEspecie.NAO_IDENTIFICADA)
@@ -173,8 +177,22 @@ def _ultimas_medidas(arvore_ids, fonte: str) -> dict[tuple, Decimal]:
     return {(m.arvore_id, m.tipo): m.valor for m in medidas}
 
 
+def fonte_da_data_plantio(fonte_ids: str) -> str:
+    return f"importação: {fonte_ids}"[:200]
+
+
+def _data_plantio_da_linha(d: dict) -> tuple[date, str] | None:
+    if not d.get("data_plantio"):
+        return None
+    return date.fromisoformat(d["data_plantio"]), d["data_plantio_precisao"]
+
+
 def calcular_diferencas(
-    arvore: Arvore, d: dict, catalogo: CatalogoEspecies, ultimas_medidas: dict
+    arvore: Arvore,
+    d: dict,
+    catalogo: CatalogoEspecies,
+    ultimas_medidas: dict,
+    fonte_ids: str = "",
 ) -> tuple[list[dict], list[str]]:
     """O que a linha ``d`` mudaria na árvore existente: ``[{campo, rotulo, antigo, novo}]``.
 
@@ -183,7 +201,9 @@ def calcular_diferencas(
     - espécie: só enquanto a árvore não tem espécie confirmada ou sugerida por IA; um nome que
       não casou com o catálogo só preenche árvore sem espécie;
     - localização: só se a origem atual é "importada";
-    - altura e DAP: viram **novas medidas** da fonte quando diferem da última que ela gravou.
+    - altura e DAP: viram **novas medidas** da fonte quando diferem da última que ela gravou;
+    - data de plantio: só se a árvore não tem data, a tem estimada, ou ela veio desta mesma
+      fonte; a data informada em campo ou do inventário nunca é trocada pela importação.
     Devolve também avisos sobre o que foi mantido de propósito.
     """
     diferencas: list[dict] = []
@@ -227,6 +247,27 @@ def calcular_diferencas(
         elif mudou:
             avisos.append("Localização mantida: a origem atual não é importada.")
 
+    nova_data = _data_plantio_da_linha(d)
+    if nova_data is not None:
+        atual = (arvore.data_plantio, arvore.data_plantio_precisao)
+        if nova_data != atual:
+            substituivel = (
+                arvore.data_plantio is None
+                or arvore.data_plantio_precisao == PrecisaoData.ESTIMADA
+                or arvore.data_plantio_fonte == fonte_da_data_plantio(fonte_ids)
+            )
+            if substituivel:
+                somar(
+                    "data_plantio",
+                    datas_plantio.texto_da_data(*atual),
+                    datas_plantio.texto_da_data(*nova_data),
+                )
+            else:
+                avisos.append(
+                    "Data de plantio mantida: a árvore já tem uma data de outra fonte "
+                    f"({arvore.data_plantio_fonte or 'sem fonte registrada'})."
+                )
+
     for tipo, chave in MEDIDAS_DA_FONTE:
         if not d.get(chave):
             continue
@@ -269,6 +310,7 @@ def interpretar(
         Territorio.objects.filter(tipo="municipio").values_list("geom", flat=True).first()
     )
     ids_no_arquivo: dict[str, int] = {}
+    hoje = timezone.localdate()
 
     def campo(registro: dict, nome: str):
         coluna = mapeamento.get(nome)
@@ -374,6 +416,14 @@ def interpretar(
         endereco = str(campo(registro, "endereco") or "").strip()
         if endereco:
             dados["endereco"] = endereco[:300]
+        try:
+            data = datas_plantio.interpretar(campo(registro, "data_plantio"), hoje)
+        except ValueError as exc:
+            linha.erros.append(str(exc))
+        else:
+            if data is not None:
+                dados["data_plantio"] = data[0].isoformat()
+                dados["data_plantio_precisao"] = data[1]
 
         # Árvore que já existe na fonte: o que mudaria, se o modo for "atualizar"
         if id_externo in existentes and linha.erros == [MSG_JA_IMPORTADO]:
@@ -381,7 +431,9 @@ def interpretar(
             if motivo := _motivo_nao_atualizavel(arvore, escopo_preparado):
                 linha.erros.append(motivo)
             else:
-                diferencas, avisos = calcular_diferencas(arvore, dados, catalogo, ultimas)
+                diferencas, avisos = calcular_diferencas(
+                    arvore, dados, catalogo, ultimas, fonte_ids
+                )
                 linha.existente = {
                     "arvore_id": str(arvore.id),
                     "codigo": arvore.codigo,
@@ -570,6 +622,10 @@ def _criar_arvore(lote: LoteImportacao, d: dict, usuario, fonte_ids: str, bairro
         lote=lote,
         criado_por=usuario,
     )
+    if d.get("data_plantio"):
+        arvore.data_plantio = date.fromisoformat(d["data_plantio"])
+        arvore.data_plantio_precisao = d["data_plantio_precisao"]
+        arvore.data_plantio_fonte = fonte_da_data_plantio(fonte_ids)
     arvore.bairro_id = bairros.id_do_ponto(ponto)
     arvore._bairro_pronto = True
     arvore.save()
@@ -595,7 +651,7 @@ def _atualizar_arvore(
     if arvore.situacao != SituacaoArvore.ATIVA:
         raise FalhaLinha("A árvore deixou de estar ativa depois da pré-visualização.")
     diferencas, _ = calcular_diferencas(
-        arvore, d, catalogo, _ultimas_medidas([arvore.id], fonte_ids)
+        arvore, d, catalogo, _ultimas_medidas([arvore.id], fonte_ids), fonte_ids
     )
     if diferencas != previsto["diferencas"]:
         raise FalhaLinha("A árvore mudou depois da pré-visualização; nada foi alterado nela.")
@@ -613,7 +669,11 @@ def _atualizar_arvore(
         arvore.bairro_id = bairros.id_do_ponto(ponto)
         if d.get("precisao"):
             arvore.precisao_m = float(d["precisao"])
-    if campos & {"endereco", "especie", "localizacao"}:
+    if "data_plantio" in campos:
+        arvore.data_plantio = date.fromisoformat(d["data_plantio"])
+        arvore.data_plantio_precisao = d["data_plantio_precisao"]
+        arvore.data_plantio_fonte = fonte_da_data_plantio(fonte_ids)
+    if campos & {"endereco", "especie", "localizacao", "data_plantio"}:
         arvore._bairro_pronto = True
         arvore.save()
     _criar_medidas(lote, arvore, d, chaves=campos)

@@ -338,6 +338,23 @@ async function tela(p, nome, caminho, { esperar, acao, espera = 1200, inteira = 
     esperar: /Konijnendijk/,
     espera: 3000,
   });
+  // Mudanças (ganhos e perdas de árvores por bairro, nos últimos 18 meses) e a ficha de uma árvore
+  // com data de plantio. Dados SINTÉTICOS: as datas de plantio têm precisões variadas e as
+  // remoções do histórico foram espalhadas ao longo de 18 meses pela semeadura.
+  const desde18Meses = (() => {
+    const d = new Date();
+    d.setMonth(d.getMonth() - 18);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  })();
+  await tela(p, "62-mudancas", `/mudancas?inicio=${desde18Meses}`, {
+    esperar: /Bairros com mais movimento/,
+    espera: 3000,
+    inteira: true,
+  });
+  await tela(p, "63-arvore-data-plantio", `/inventario/arvores/${ids.arvore_plantio}`, {
+    esperar: /Plantada em/,
+    espera: 2500,
+  });
   // Linha do tempo: uma data passada (9 meses atrás), quando havia menos árvores cadastradas e
   // outras condições; a semeadura espalha as datas de cadastro em ~18 meses (SINTÉTICO).
   const mesPassado = (() => {
