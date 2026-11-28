@@ -41,6 +41,7 @@ Mapa de todos os documentos. Para quem chega, comece pelo [README da raiz](../RE
 | [Detecção automática](integracoes/deteccao-automatica.md) | Contrato de dados e recebimento dos lotes do projeto de detecção | Ao integrar o projeto de detecção |
 | [Regra 3-30-300](indicadores/3-30-300.md) | Método, fontes e limites do indicador | Ao mexer ou citar um indicador |
 | [Mudanças: ganhos e perdas](indicadores/mudancas.md) | O que entra em ganhos, perdas e saldo de árvores, e a ressalva sobre a cobertura | Ao mexer ou citar a tela Mudanças |
+| [Dados para pesquisa](pesquisa.md) | O pacote para pesquisa (GeoPackage, CSV, dicionário, fontes, metadados), como citar e como abrir em Python, R e QGIS | Ao analisar ou publicar com os dados do iTree |
 | [Verificação das fontes, 11/11/2026](integracoes/verificacao-fontes-2026-11-11.md) | Histórico: relatório da primeira verificação | Para ver o que foi visto no dia |
 | [Plano de integração, 15/11/2026](integracoes/plano-2026-11-15.md) | Histórico: plano já executado | Para ver por que cada fonte foi priorizada |
 

@@ -30,7 +30,7 @@ from itree.relatorios.models import EstadoPacote, Exportacao, PacotePesquisa
 from itree.relatorios.pacote import montagem
 from itree.relatorios.pacote.camadas import CAMADAS
 
-from .conftest import PONTO_A, PONTO_B, com_escopo, criar_usuario, quadrado
+from .conftest import PONTO_A, PONTO_B, com_escopo, criar_territorio, criar_usuario, quadrado
 from .test_galeria_miniaturas import s3 as _armazenamento  # noqa: F401 (S3 simulado)
 
 pytestmark = pytest.mark.django_db
@@ -474,7 +474,7 @@ def test_citation_cff_valido_com_as_fontes_como_referencias(cliente, s3, pessoas
     assert cff["authors"][0]["name"]
     nomes = {r["title"] for r in cff["references"]}
     assert any(n.startswith("IBGE") for n in nomes)
-    assert all(r["type"] == "dataset" and r["authors"] for r in cff["references"])
+    assert all(r["type"] == "data" and r["authors"] for r in cff["references"])
     censo = next(r for r in cff["references"] if r["title"].startswith("IBGE"))
     assert censo["year"] == 2022 and censo["url"] == "https://ftp.ibge.gov.br/Censos/"
     assert "Não declarada" in censo["notes"]
@@ -1027,5 +1027,68 @@ def test_leiame_explica_contagem_privacidade_e_cuidados(cliente, s3, pessoas, ce
         "inventário de árvores é parcial",
         "EPSG:4326",
         "sha256",
+        "| `arvores.csv` | Árvores: 3 linhas, sem geometria; pontos",
+        "| `areas_verdes.csv` | Áreas verdes: 1 linha, sem geometria",
     ):
         assert trecho.lower() in leiame.lower(), trecho
+
+
+# --- Exemplo da documentação (docs/pesquisa.md) ---------------------------------------------------
+
+
+def test_exemplo_da_documentacao_reproduz_o_indicador_por_mil_habitantes(
+    cliente, s3, pessoas, cenario, settings
+):
+    """Cinco bairros sintéticos: o indicador refeito só com as camadas `arvores` e `bairros` do
+    pacote bate com a coluna exportada. Com `ITREE_PACOTE_EXEMPLO=arquivo.zip`, o teste grava o ZIP
+    gerado, que é o usado nos exemplos em Python e em R de `docs/pesquisa.md`."""
+    import os
+    import random
+
+    settings.AMBIENTE = "demonstracao"
+    sorteio = random.Random(7)  # noqa: S311 - dados de teste, não é criptografia
+    especie = Especie.objects.get(nome_cientifico="Licania tomentosa")
+    for i, (nome, populacao, n) in enumerate(
+        [("Bairro C", 5200, 11), ("Bairro D", 800, 2), ("Bairro E", 12000, 9)]
+    ):
+        x0 = -38.52 + i * 0.012
+        bairro = criar_territorio(nome, geom=quadrado(x0, -3.76, 0.01))
+        IndicadorTerritorialExterno.objects.create(
+            territorio=bairro,
+            indicador="populacao_censo",
+            valor=populacao,
+            numerador=populacao,
+            unidade="pessoas",
+            fonte="IBGE, Censo Demográfico 2022",
+            fonte_url="https://ftp.ibge.gov.br/Censos/",
+            data_referencia=date(2022, 8, 1),
+            ingerido_em=timezone.now(),
+            definicao="Pessoas residentes no bairro.",
+            metodo="Agregados por bairro do Censo.",
+        )
+        for _ in range(n):
+            Arvore.objects.create(
+                origem_registro="web",
+                localizacao_origem="gps_campo",
+                especie=especie,
+                geom=Point(
+                    x0 + sorteio.uniform(0.001, 0.009),
+                    -3.76 + sorteio.uniform(0.001, 0.009),
+                    srid=4326,
+                ),
+            )
+    resposta, arquivos = gerar(cliente, s3, pessoas["municipal"])
+    bairros = linhas_csv(arquivos, "bairros.csv")
+    assert len(bairros) == 5
+    por_bairro: dict[str, int] = {}
+    for a in linhas_csv(arquivos, "arvores.csv"):
+        por_bairro[a["bairro_id"]] = por_bairro.get(a["bairro_id"], 0) + 1
+    for b in bairros:
+        refeito = round(1000 * por_bairro.get(b["id"], 0) / float(b["populacao_censo"]), 2)
+        assert refeito == float(b["arvores_por_mil_habitantes"]), b["nome"]
+    destino = os.environ.get("ITREE_PACOTE_EXEMPLO")
+    if destino:
+        pacote = PacotePesquisa.objects.get(pk=resposta["id"])
+        corpo = s3.get_object(Bucket="itree-teste", Key=pacote.chave)["Body"].read()
+        with open(destino, "wb") as arquivo:
+            arquivo.write(corpo)

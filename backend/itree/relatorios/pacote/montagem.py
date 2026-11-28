@@ -251,7 +251,7 @@ def _citation_cff(contexto: dict, fontes: list[dict], pasta: Path) -> None:
     for item in fontes:
         f: fnt.Fonte = item["fonte"]
         linhas += [
-            "  - type: dataset",
+            "  - type: data",
             f"    title: {_yaml(f.fonte)}",
             "    authors:",
             f"      - name: {_yaml(f.fonte)}",
@@ -290,17 +290,14 @@ def _leiame(contexto: dict, camadas: list[Camada], linhas: dict, fontes: list[di
         "| `itree.gpkg` | GeoPackage com uma camada por tabela, em EPSG:4326. |",
     ]
     for c in camadas:
-        texto.append(
-            f"| `{c.id}.csv` | {c.titulo}: {linhas[c.id]:,} linhas, sem geometria. ".replace(
-                ",", "."
-            )
-            + (
-                "Pontos com `longitude` e `latitude`."
-                if c.geometria == "POINT"
-                else "Com `longitude` e `latitude` de um ponto dentro do polígono."
-            )
-            + " |"
+        n = linhas[c.id]
+        quantidade = f"{n:,} {'linha' if n == 1 else 'linhas'}".replace(",", ".")
+        geometria = (
+            "pontos, com `longitude` e `latitude`"
+            if c.geometria == "POINT"
+            else "`longitude` e `latitude` de um ponto dentro do polígono"
         )
+        texto.append(f"| `{c.id}.csv` | {c.titulo}: {quantidade}, sem geometria; {geometria}. |")
     texto += [
         "| `dicionario.csv` | Camada, coluna, tipo, unidade, descrição, fonte e método de cada "
         "coluna. |",

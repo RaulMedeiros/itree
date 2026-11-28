@@ -976,7 +976,7 @@ class Bairros(Camada):
                 "Verdadeiro quando o bairro está inteiro dentro do recorte e do seu escopo. Falso "
                 "quando só uma parte entrou: as camadas de pontos trazem só os itens do recorte, "
                 "mas os indicadores desta tabela são do bairro inteiro.",
-                metodo="Bairro contido na geometria do recorte (com tolerância de 1 m²).",
+                metodo="Bairro contido na geometria do recorte (com folga de cerca de 1 mm).",
             ),
             Coluna(
                 "arvores_total",
@@ -1176,6 +1176,8 @@ class Bairros(Camada):
                 [ids],
             )
             areas_verdes = dict(cursor.fetchall())
+        # Folga de ~1 mm: o bairro que coincide com o recorte conta como inteiro.
+        dentro_do_recorte = recorte.geom.buffer(1e-8).prepared
         for b in bairros:
             total, confirmadas = arvores.get(b.pk, (0, 0))
             n = cont.escolher(total, confirmadas, self.ctx.contagem)
@@ -1188,9 +1190,7 @@ class Bairros(Camada):
                 "nome": b.nome,
                 "regional": b.pai.nome if b.pai and b.pai.tipo == "regional" else None,
                 "area_km2": round(b._area / 1e6, 4) if b._area is not None else None,
-                "bairro_inteiro_no_recorte": bool(
-                    recorte.geom.buffer(1e-8).contains(b.geom) if recorte.tipo != "cidade" else True
-                ),
+                "bairro_inteiro_no_recorte": dentro_do_recorte.contains(b.geom),
                 "arvores_total": total,
                 "arvores_confirmadas": confirmadas,
                 "arvores_contagem": n,
