@@ -354,6 +354,7 @@ describe("seleção por área no mapa (RF-MAPA-022)", () => {
     await within(painel).findByText("ARV-000001");
     expect(within(painel).queryByRole("button", { name: /Criar tarefas/ })).toBeNull();
     expect(within(painel).queryByRole("button", { name: /Exportar/ })).toBeNull();
+    expect(within(painel).queryByRole("link", { name: /Pacote para pesquisa/ })).toBeNull();
   });
 
   it("cria tarefas em lote para as árvores da área", async () => {
@@ -408,6 +409,25 @@ describe("seleção por área no mapa (RF-MAPA-022)", () => {
     expect(
       within(painel).getByRole("button", { name: "Exportar ocorrências da seleção em GeoJSON" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("pacote para pesquisa da área", () => {
+  it("leva a área desenhada para o pacote em Análises e relatórios", async () => {
+    eu = COORDENADOR;
+    const usuario = userEvent.setup();
+    const mapa = await abrirMapa();
+    const painel = await selecionarArea(usuario, mapa);
+    const link = await within(painel).findByRole("link", {
+      name: /Pacote para pesquisa desta área/,
+    });
+    const destino = new URL(link.getAttribute("href")!, "http://app.teste");
+    expect(destino.pathname).toBe("/analises");
+    expect(destino.hash).toBe("#pacote-pesquisa");
+    const { decodificarArea } = await import("../mapa/areaUrl");
+    const area = destino.searchParams.get("area")!;
+    expect(area).toBe(new URLSearchParams(historico.location.search).get("area"));
+    expect(decodificarArea(area)).not.toBeNull();
   });
 });
 

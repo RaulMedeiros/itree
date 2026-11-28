@@ -5,18 +5,20 @@
  * API do painel web e do aplicativo de campo.
  * OpenAPI spec version: 0.1.0
  */
+import type { PacoteLinhasPorCamada } from './pacoteLinhasPorCamada';
 
 export interface Pacote {
   readonly id: string;
   readonly estado: string;
   readonly recorte_descricao: string;
   readonly contagem: string;
-  readonly camadas: unknown;
+  readonly camadas: readonly string[];
   /** O que está sendo gerado agora. */
   readonly etapa: string;
   readonly camadas_prontas: number;
   readonly camadas_total: number;
-  readonly linhas_por_camada: unknown;
+  /** Linhas de cada camada já gravada (todas, quando o pacote está pronto). */
+  readonly linhas_por_camada: PacoteLinhasPorCamada;
   readonly nome_arquivo: string;
   /** @nullable */
   readonly tamanho_bytes: number | null;

@@ -10262,6 +10262,9 @@ components:
           type: string
           readOnly: true
         camadas:
+          type: array
+          items:
+            type: string
           readOnly: true
         etapa:
           type: string
@@ -10274,7 +10277,12 @@ components:
           type: integer
           readOnly: true
         linhas_por_camada:
+          type: object
+          additionalProperties:
+            type: integer
           readOnly: true
+          description: Linhas de cada camada já gravada (todas, quando o pacote está
+            pronto).
         nome_arquivo:
           type: string
           readOnly: true

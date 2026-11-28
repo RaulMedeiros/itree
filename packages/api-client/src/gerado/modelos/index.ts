@@ -257,6 +257,7 @@ export * from './origemValorEnum';
 export * from './pacote';
 export * from './pacoteEntradaCamadasEnum';
 export * from './pacoteEntradaRequest';
+export * from './pacoteLinhasPorCamada';
 export * from './paginatedAlertaList';
 export * from './paginatedArvoreProximaIluminacaoList';
 export * from './paginatedArvoreResumoList';

@@ -70,6 +70,12 @@ class EstimativaSaidaSerializer(serializers.Serializer):
 
 
 class PacoteSerializer(serializers.ModelSerializer):
+    camadas = serializers.ListField(child=serializers.CharField(), read_only=True)
+    linhas_por_camada = serializers.DictField(
+        child=serializers.IntegerField(),
+        read_only=True,
+        help_text="Linhas de cada camada já gravada (todas, quando o pacote está pronto).",
+    )
     recorte_descricao = serializers.SerializerMethodField()
     estado = serializers.SerializerMethodField()
     url_download = serializers.SerializerMethodField(

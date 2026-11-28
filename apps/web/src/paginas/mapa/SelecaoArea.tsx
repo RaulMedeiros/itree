@@ -11,6 +11,7 @@ import {
   ClipboardPlus,
   Download,
   List,
+  Package,
   Pentagon,
   RectangleHorizontal,
   ScanEye,
@@ -470,6 +471,14 @@ export function PainelSelecaoArea({
                 </p>
               )}
             </section>
+          )}
+
+          {podeExportarArvores && (
+            <Botao variante="secundario" tamanho="pequeno" asChild>
+              <Link to="/analises" search={{ area: codificarArea(area) }} hash="pacote-pesquisa">
+                <Package aria-hidden /> Pacote para pesquisa desta área
+              </Link>
+            </Botao>
           )}
         </>
       )}
