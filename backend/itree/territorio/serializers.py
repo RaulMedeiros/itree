@@ -1,5 +1,7 @@
 from rest_framework import serializers
 
+from itree.indicadores.mudancas import ResumoMudancasSerializer
+
 from .models import Territorio
 
 
@@ -214,3 +216,6 @@ class FichaSerializer(serializers.Serializer):
     macrozoneamento = FichaMacrozoneamentoSerializer(allow_null=True)
     graficos = FichaGraficosSerializer()
     ranking = FichaRankingSerializer()
+    mudancas = ResumoMudancasSerializer(
+        help_text="Ganhos, perdas e saldo de árvores nos últimos 12 meses (tela Mudanças)."
+    )

@@ -13,6 +13,8 @@ const ESPERA_DO_CONTROLE_MS = 200;
 
 export interface ContagensNaData {
   arvores: number | null;
+  /** Das árvores contadas, as que entram pela data de plantio (as demais, pelo cadastro). */
+  arvores_com_data_plantio?: number | null;
   ocorrencias_abertas: number | null;
   alertas: number | null;
 }

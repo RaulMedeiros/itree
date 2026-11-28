@@ -301,6 +301,21 @@ function ficha(cartoes: FichaCartao[], extra: Partial<Ficha> = {}): Ficha {
       ],
       fonte: "Registros da plataforma",
     },
+    mudancas: {
+      periodo: { inicio: "2025-11-20", fim: "2026-11-20" },
+      ganhos: 14,
+      perdas: 4,
+      saldo: 10,
+      plantadas: 9,
+      novas_deteccao: 2,
+      novas_cadastro: 3,
+      removidas: 3,
+      mortas: 1,
+      possiveis_remocoes: 2,
+      definicao: "Ganhos menos perdas.",
+      ressalvas: ["O saldo depende da cobertura do inventário e das passagens da detecção."],
+      fonte: "Registros da plataforma",
+    },
     ...extra,
   };
 }
@@ -482,6 +497,20 @@ describe("ficha do bairro", () => {
       "href",
       "/bairros",
     );
+  });
+
+  it("traz o cartão Mudanças nos últimos 12 meses, com a ressalva e o link para a tela", async () => {
+    servirFicha(ficha([CENSO]));
+    await abrir(`/bairros/${ID}`);
+    const cartao = await screen.findByRole("region", { name: "Mudanças nos últimos 12 meses" });
+    expect(within(cartao).getByText("Ganhos").nextElementSibling).toHaveTextContent("14");
+    expect(within(cartao).getByText("Perdas").nextElementSibling).toHaveTextContent("4");
+    expect(within(cartao).getByText("Saldo").nextElementSibling).toHaveTextContent("+10");
+    expect(within(cartao).getByText(/2 possível\(is\) remoção\(ões\) a revisar/)).toBeVisible();
+    expect(within(cartao).getByText(/O saldo depende da cobertura do inventário/)).toBeVisible();
+    expect(
+      within(cartao).getByRole("link", { name: /Ver as mudanças de todos os bairros/ }),
+    ).toHaveAttribute("href", "/mudancas?inicio=2025-11-20&fim=2026-11-20");
   });
 
   it("tem o link Ver no planejamento, que abre o painel deste bairro", async () => {

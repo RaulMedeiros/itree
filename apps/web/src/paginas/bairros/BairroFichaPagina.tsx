@@ -23,6 +23,7 @@ import { contagemDaUrl, paramContagem } from "../../componentes/contagemUrl";
 import type { Contagem } from "@itree/domain";
 import { BlocoMacrozoneamento, BlocoRegra } from "./BlocoRegra";
 import { CartaoIndicador, LinkDoCartao } from "./CartaoIndicador";
+import { CartaoMudancas } from "./CartaoMudancas";
 import { GraficoCondicao, GraficoEspecies, GraficoOcorrenciasMensal } from "./Graficos";
 import { MapaDoBairro } from "./MapaDoBairro";
 import { buscaDoMapa } from "./buscaDoMapa";
@@ -202,6 +203,10 @@ function Conteudo({
             destino={<DestinoDoCartao cartao={c} bairro={bairro} />}
           />
         ))}
+      </div>
+
+      <div className="mb-6">
+        <CartaoMudancas resumo={ficha.mudancas} contagem={contagem} />
       </div>
 
       <h2 className="mb-2 text-lg font-semibold">Composição e evolução</h2>
