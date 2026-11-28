@@ -237,6 +237,9 @@ if(novaImportacaoRequest.campo_dap !== undefined) {
 if(novaImportacaoRequest.campo_precisao !== undefined) {
  formData.append(`campo_precisao`, novaImportacaoRequest.campo_precisao);
  }
+if(novaImportacaoRequest.campo_data_plantio !== undefined) {
+ formData.append(`campo_data_plantio`, novaImportacaoRequest.campo_data_plantio);
+ }
 
   return requisicao<importacoesCriarResponse>(getImportacoesCriarUrl(),
   {

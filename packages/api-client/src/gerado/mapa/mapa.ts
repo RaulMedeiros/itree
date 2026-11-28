@@ -870,8 +870,9 @@ export const getMapaSerieTemporalUrl = (params?: MapaSerieTemporalParams,) => {
 /**
  * Séries mensais leves para o histograma da linha do tempo, com o escopo do usuário.
  *
- * Cada série só aparece para quem pode ler a camada correspondente. As árvores contam por data de
- * cadastro no iTree (`criado_em`), não por data de plantio.
+ * Cada série só aparece para quem pode ler a camada correspondente. As árvores contam pela data
+ * de plantio (`data_plantio`) quando ela existe e, se não, pela data de cadastro no iTree
+ * (`criado_em`), a mesma regra da situação na data.
  */
 export const mapaSerieTemporal = async (params?: MapaSerieTemporalParams, options?: Parameters<typeof requisicao>[1]): Promise<mapaSerieTemporalResponse> => {
 

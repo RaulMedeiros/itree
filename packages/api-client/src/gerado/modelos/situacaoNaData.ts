@@ -9,6 +9,11 @@
 export interface SituacaoNaData {
   /** @nullable */
   arvores: number | null;
+  /**
+     * Das árvores contadas, quantas entraram pela data de plantio; as demais entraram pela data de cadastro.
+     * @nullable
+     */
+  arvores_com_data_plantio: number | null;
   /** @nullable */
   ocorrencias_abertas: number | null;
   /** @nullable */

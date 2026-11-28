@@ -7,6 +7,7 @@
  */
 import type { EstadoEspecieEnum } from './estadoEspecieEnum';
 import type { LocalizacaoRequest } from './localizacaoRequest';
+import type { PatchedArvoreRequestDataPlantioPrecisao } from './patchedArvoreRequestDataPlantioPrecisao';
 import type { PatchedArvoreRequestLocalizacaoOrigem } from './patchedArvoreRequestLocalizacaoOrigem';
 
 /**
@@ -33,6 +34,22 @@ export interface PatchedArvoreRequest {
   observacoes?: string;
   /** @nullable */
   confirmada_em?: string | null;
+  /** @nullable */
+  data_plantio?: string | null;
+  /**
+     * Dia, mês, ano ou estimada; vazia quando não há data de plantio.
+     *
+     * * `dia` - Dia
+     * * `mes` - Mês
+     * * `ano` - Ano
+     * * `estimada` - Estimada
+     */
+  data_plantio_precisao?: typeof PatchedArvoreRequestDataPlantioPrecisao[keyof typeof PatchedArvoreRequestDataPlantioPrecisao];
+  /**
+     * De onde veio a data: "inventário", "importação: <fonte>", "informada em campo" ou "estimada pela detecção".
+     * @maxLength 200
+     */
+  data_plantio_fonte?: string;
   /** @maxLength 500 */
   motivo?: string;
 }
