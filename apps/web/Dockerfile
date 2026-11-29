@@ -12,7 +12,7 @@ COPY apps/web apps/web
 COPY packages packages
 RUN pnpm --filter @itree/web build
 
-FROM nginx:1.31-alpine@sha256:785835ea65db4bba6f021acc0f3be91b0fef76a53fe41f8588c6698d2aed0606
+FROM nginx:1.31-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
 ENV ITREE_API_UPSTREAM=api:8000
 # Proxy de borda confiável que termina o TLS (ver default.conf.template).
 ENV ITREE_CONFIAR_X_FORWARDED_PROTO=nao
