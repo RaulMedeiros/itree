@@ -298,3 +298,17 @@ Edificações (Google Open Buildings) com a legenda oficial do uso por lote (SEF
 "300": edificações a até 300 m de área verde de pelo menos 0,5 ha, por bairro:
 
 ![3-30-300 no mapa](60-mapa-3-30-300.png)
+
+## Monitorar mudanças e dados para pesquisa
+
+Ganhos e perdas de árvores por bairro, com saldo e ressalvas (dados sintéticos):
+
+![Mudanças](62-mudancas.png)
+
+Data de plantio na ficha da árvore, com precisão e fonte:
+
+![Data de plantio](63-arvore-data-plantio.png)
+
+Pacote para pesquisa: GeoPackage, CSV, dicionário, fontes com citação e metadados:
+
+![Pacote para pesquisa](64-pacote-pesquisa.png)

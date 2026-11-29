@@ -2,13 +2,14 @@ import {
   ErroApi,
   baixarArquivo,
   useBairrosFicha,
+  useExportacoesPacoteCriar,
   type Ficha,
   type FichaBairro,
   type FichaCartao,
   type FichaRanking,
 } from "@itree/api-client";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { Download, Map as IconeMapa, Printer, Sprout } from "lucide-react";
+import { Download, Map as IconeMapa, Package, Printer, Sprout } from "lucide-react";
 import { useState } from "react";
 
 import { usePermissao } from "../../acesso/ContextoUsuario";
@@ -26,6 +27,7 @@ import { CartaoIndicador, LinkDoCartao } from "./CartaoIndicador";
 import { CartaoMudancas } from "./CartaoMudancas";
 import { GraficoCondicao, GraficoEspecies, GraficoOcorrenciasMensal } from "./Graficos";
 import { MapaDoBairro } from "./MapaDoBairro";
+import { baixarDaUrl } from "../analises/pacotePesquisa";
 import { buscaDoMapa } from "./buscaDoMapa";
 
 function DestinoDoCartao({ cartao, bairro }: { cartao: FichaCartao; bairro: FichaBairro }) {
@@ -117,6 +119,23 @@ function Conteudo({
     }
   };
 
+  // Pacote do bairro: pequeno sai na hora e baixa; grande vai para a fila e é acompanhado em
+  // Análises e relatórios.
+  const pacote = useExportacoesPacoteCriar<ErroApi>({
+    mutation: {
+      onSuccess: (resposta) => {
+        const gerado = resposta.data;
+        if (resposta.status === 201 && gerado.url_download) {
+          baixarDaUrl(gerado.url_download, gerado.nome_arquivo);
+        }
+      },
+    },
+  });
+  const baixarPacote = () =>
+    pacote.mutate({
+      data: { recorte: { tipo: "bairros", bairros: [bairro.id] }, contagem },
+    });
+
   const validas = ficha.cartoes.find((c) => c.id === "arvores")?.valor ?? 0;
   const descricao = [
     bairro.regional?.nome,
@@ -159,6 +178,11 @@ function Conteudo({
                 <Download aria-hidden /> Exportar PDF
               </Botao>
             )}
+            {podeExportar && (
+              <Botao variante="secundario" disabled={pacote.isPending} onClick={baixarPacote}>
+                <Package aria-hidden /> Baixar dados do bairro (pacote para pesquisa)
+              </Botao>
+            )}
             <Botao variante="secundario" onClick={() => window.print()}>
               <Printer aria-hidden /> Imprimir
             </Botao>
@@ -173,6 +197,34 @@ function Conteudo({
       {erro && (
         <p role="alert" className="mb-2 text-sm text-perigo">
           {erro}
+        </p>
+      )}
+      {pacote.isPending && (
+        <p role="status" className="mb-2 text-sm text-texto-suave">
+          Gerando o pacote…
+        </p>
+      )}
+      {pacote.data?.status === 201 && (
+        <p role="status" className="mb-2 text-sm text-texto-suave">
+          Pacote pronto: o download começou. Ele também fica em{" "}
+          <Link to="/analises" hash="pacote-pesquisa" className="text-marca-escura underline">
+            Análises e relatórios
+          </Link>
+          .
+        </p>
+      )}
+      {pacote.data?.status === 202 && (
+        <p role="status" className="mb-2 text-sm text-texto-suave">
+          O pacote deste bairro é grande e está sendo gerado em segundo plano. Acompanhe e baixe em{" "}
+          <Link to="/analises" hash="pacote-pesquisa" className="text-marca-escura underline">
+            Análises e relatórios
+          </Link>
+          .
+        </p>
+      )}
+      {pacote.isError && (
+        <p role="alert" className="mb-2 text-sm text-perigo">
+          {pacote.error.message}
         </p>
       )}
 

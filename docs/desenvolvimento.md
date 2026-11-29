@@ -227,6 +227,11 @@ estão em [`infra/README.md`](../infra/README.md); em desenvolvimento, o painel 
 | `IMPORTACAO_TAMANHO_MAXIMO_MB` | `50` | Tamanho máximo do arquivo de importação |
 | `IMPORTACAO_MAX_MEMBROS_ZIP`, `IMPORTACAO_MAX_DESCOMPACTADO_MB` | `50`, `200` | Limites de ZIP, KMZ e XLSX |
 | `IMPORTACAO_RAIO_DUPLICATAS_M` | `2.0` | Distância abaixo da qual uma árvore é possível duplicata |
+| `ITREE_COMMIT` | vazio | Versão (commit) gravada nos metadados do pacote para pesquisa; vazio tenta `git rev-parse HEAD` |
+| `PACOTE_PESQUISA_VALIDADE_DIAS` | `7` | Dias até o ZIP do pacote para pesquisa expirar e ser apagado |
+| `PACOTE_PESQUISA_URL_SEGUNDOS` | `900` | Validade da URL assinada de download, renovada a cada consulta |
+| `PACOTE_PESQUISA_LIMITE_IMEDIATO` | `20000` | Até esta estimativa de linhas (sem edificações) o pacote sai na própria requisição; acima, vai para o Celery |
+| `PACOTE_PESQUISA_MAXIMO_EM_ANDAMENTO` | `3` | Pacotes na fila ou em geração por pessoa |
 | `NOTIFICACOES_RETENCAO_LIDAS_DIAS` | `90` | Retenção das notificações lidas |
 | `NOTIFICACOES_RETENCAO_NAO_LIDAS_DIAS` | `365` | Retenção das não lidas |
 

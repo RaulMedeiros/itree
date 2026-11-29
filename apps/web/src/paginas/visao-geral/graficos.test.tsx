@@ -87,4 +87,20 @@ describe("gráfico mensal em tela estreita (375 px)", () => {
     expect(container.querySelector("svg")).toHaveAttribute("viewBox", "0 0 640 220");
     expect(container.querySelector("svg > g text")).toHaveAttribute("font-size", "10");
   });
+
+  it("com o último mês parcial, some o rótulo vizinho que encostaria em '(parcial)'", () => {
+    medir(640);
+    const dezoito = Array.from({ length: 18 }, (_, n) => {
+      const d = new Date(Date.UTC(2025, 5 + n, 1));
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+    });
+    const serie = [{ id: "a", rotulo: "Ganhos", valores: dezoito.map(() => 1) }];
+    const { container } = render(
+      <GraficoMensal meses={dezoito} series={serie} parcial={dezoito.at(-1)} />,
+    );
+    const rotulos = rotulosDoEixo(container);
+    expect(rotulos.at(-1)).toMatch(/\(parcial\)/);
+    // O rótulo dois meses antes (o par anterior no passo de 2) ficaria a menos de 110 px.
+    expect(rotulos).not.toContain("set/26");
+  });
 });

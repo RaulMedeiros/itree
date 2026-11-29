@@ -320,8 +320,10 @@ function ficha(cartoes: FichaCartao[], extra: Partial<Ficha> = {}): Ficha {
   };
 }
 
+let eu: Eu = GESTOR;
+
 const servidor = setupServer(
-  http.get(`${API}/api/v1/eu`, () => HttpResponse.json(GESTOR)),
+  http.get(`${API}/api/v1/eu`, () => HttpResponse.json(eu)),
   http.get(`${API}/api/v1/territorios`, () =>
     HttpResponse.json({ count: 0, next: null, previous: null, results: [] }),
   ),
@@ -336,6 +338,8 @@ beforeAll(() => {
 });
 afterEach(() => {
   servidor.resetHandlers();
+  eu = GESTOR;
+  vi.restoreAllMocks();
   mapasCriados.length = 0;
 });
 afterAll(() => servidor.close());
@@ -396,6 +400,133 @@ describe("ficha do bairro: população, renda e IDH", () => {
     const cartao = await screen.findByRole("article", { name: IDH_SEM_DADO.titulo });
     expect(within(cartao).getByText("Sem dado neste bairro")).toBeVisible();
     expect(within(cartao).getByText(/limites da época/)).toBeVisible();
+  });
+});
+
+describe("ficha do bairro: pacote para pesquisa", () => {
+  const pedidos: Record<string, unknown>[] = [];
+  const pacoteBase = {
+    id: "p-1",
+    estado: "concluido",
+    recorte_descricao: "Bairros: Aldeota",
+    contagem: "todas",
+    camadas: ["arvores", "bairros", "areas_verdes"],
+    etapa: "Pronto",
+    camadas_prontas: 3,
+    camadas_total: 3,
+    linhas_por_camada: {},
+    nome_arquivo: "itree-pesquisa-20261128-abcd1234.zip",
+    tamanho_bytes: 1024,
+    sha256: "a".repeat(64),
+    erro: "",
+    criado_em: "2026-11-28T12:00:00Z",
+    concluido_em: "2026-11-28T12:01:00Z",
+    expira_em: "2026-12-05T12:01:00Z",
+    url_download: "https://s3.teste/pacote.zip?X-Amz-Signature=abc",
+    sintetico: false,
+  };
+
+  it("gera o pacote do bairro e baixa na hora quando é pequeno", async () => {
+    const cliques: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      cliques.push(`${this.href}|${this.download}`);
+    });
+    servidor.use(
+      http.post(`${API}/api/v1/exportacoes/pacote`, async ({ request }) => {
+        pedidos.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(pacoteBase, { status: 201 });
+      }),
+    );
+    servirFicha(ficha([CENSO]));
+    const usuario = userEvent.setup();
+    await abrir(`/bairros/${ID}`);
+    await usuario.click(
+      await screen.findByRole("button", {
+        name: "Baixar dados do bairro (pacote para pesquisa)",
+      }),
+    );
+    await vi.waitFor(() => expect(cliques).toHaveLength(1));
+    expect(pedidos[0]).toEqual({ recorte: { tipo: "bairros", bairros: [ID] }, contagem: "todas" });
+    expect(cliques[0]).toBe(`${pacoteBase.url_download}|${pacoteBase.nome_arquivo}`);
+    expect(await screen.findByText(/o download começou/)).toBeVisible();
+    pedidos.length = 0;
+  });
+
+  it("leva a contagem escolhida na ficha para o pacote", async () => {
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    servidor.use(
+      http.post(`${API}/api/v1/exportacoes/pacote`, async ({ request }) => {
+        pedidos.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(pacoteBase, { status: 201 });
+      }),
+    );
+    servirFicha(ficha([CENSO]));
+    const usuario = userEvent.setup();
+    await abrir(`/bairros/${ID}?contagem=confirmadas`);
+    await usuario.click(
+      await screen.findByRole("button", {
+        name: "Baixar dados do bairro (pacote para pesquisa)",
+      }),
+    );
+    await vi.waitFor(() => expect(pedidos).toHaveLength(1));
+    expect(pedidos[0]).toMatchObject({ contagem: "confirmadas" });
+    pedidos.length = 0;
+  });
+
+  it("pacote grande segue em segundo plano e a ficha aponta para o andamento", async () => {
+    const clique = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    servidor.use(
+      http.post(`${API}/api/v1/exportacoes/pacote`, () =>
+        HttpResponse.json(
+          { ...pacoteBase, estado: "pendente", url_download: null },
+          { status: 202 },
+        ),
+      ),
+    );
+    servirFicha(ficha([CENSO]));
+    const usuario = userEvent.setup();
+    await abrir(`/bairros/${ID}`);
+    await usuario.click(
+      await screen.findByRole("button", {
+        name: "Baixar dados do bairro (pacote para pesquisa)",
+      }),
+    );
+    const aviso = await screen.findByText(/está sendo gerado em segundo plano/);
+    expect(aviso).toBeVisible();
+    const link = within(aviso.closest("p")!).getByRole("link", {
+      name: "Análises e relatórios",
+    });
+    expect(link).toHaveAttribute("href", "/analises#pacote-pesquisa");
+    expect(clique).not.toHaveBeenCalled();
+  });
+
+  it("o botão não aparece para quem não pode exportar", async () => {
+    eu = { ...GESTOR, permissoes: ["mapa.ler", "inventario.ler", "relatorios.ler"] };
+    servirFicha(ficha([CENSO]));
+    await abrir(`/bairros/${ID}`);
+    await screen.findByRole("heading", { level: 1, name: "Aldeota" });
+    expect(screen.queryByRole("button", { name: /pacote para pesquisa/ })).toBeNull();
+  });
+
+  it("mostra o erro do pedido", async () => {
+    servidor.use(
+      http.post(`${API}/api/v1/exportacoes/pacote`, () =>
+        HttpResponse.json({ detail: "Há bairro fora do seu escopo territorial." }, { status: 403 }),
+      ),
+    );
+    servirFicha(ficha([CENSO]));
+    const usuario = userEvent.setup();
+    await abrir(`/bairros/${ID}`);
+    await usuario.click(
+      await screen.findByRole("button", {
+        name: "Baixar dados do bairro (pacote para pesquisa)",
+      }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(/fora do seu escopo territorial/);
   });
 });
 

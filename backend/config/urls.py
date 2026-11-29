@@ -35,6 +35,7 @@ from itree.notificacoes.views import NotificacaoViewSet
 from itree.ocorrencias.views import OcorrenciaViewSet, TipoOcorrenciaViewSet
 from itree.qualidade.views import InferenciaViewSet, pendencias
 from itree.relatorios import views as relatorios
+from itree.relatorios.pacote import views as pacote
 from itree.tarefas.views import TarefaViewSet
 from itree.territorio.views import BairroViewSet, TerritorioViewSet
 
@@ -106,6 +107,14 @@ api_v1 = [
         name="relatorios-exportar-arvores",
     ),
     path("relatorios/painel.pdf", relatorios.painel_pdf, name="relatorios-painel-pdf"),
+    path("exportacoes/pacote", pacote.pacote_criar, name="exportacoes-pacote"),
+    path(
+        "exportacoes/pacote/estimativa",
+        pacote.pacote_estimativa,
+        name="exportacoes-pacote-estimativa",
+    ),
+    path("exportacoes/pacotes", pacote.pacotes_listar, name="exportacoes-pacotes"),
+    path("exportacoes/pacotes/<uuid:pk>", pacote.pacote_obter, name="exportacoes-pacote-obter"),
     path("qualidade/pendencias", pendencias, name="qualidade-pendencias"),
     path("mapa/camadas", mapa.camadas, name="mapa-camadas"),
     path("mapa/serie-temporal", mapa.serie_temporal, name="mapa-serie-temporal"),

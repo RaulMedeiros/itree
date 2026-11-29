@@ -211,7 +211,7 @@ flowchart TB
             direction LR
             mapa["<b>mapa</b><br/>Vector tiles (ST_AsMVT) com escopo e<br/>agrupamento; busca global; camadas"]:::comp
             indicadores["<b>indicadores</b><br/>Painel, ficha do bairro, população, renda, IDH,<br/>regra 3-30-300 e Onde plantar"]:::comp
-            relatorios["<b>relatorios</b><br/>Análises; CSV, XLSX, GeoJSON, PDF;<br/>registro de cada exportação"]:::comp
+            relatorios["<b>relatorios</b><br/>Análises; CSV, XLSX, GeoJSON, PDF;<br/>pacote para pesquisa;<br/>registro de cada exportação"]:::comp
         end
 
         core["<b>core</b><br/>UUIDv7, sequências de códigos (ARV-, OCO-…),<br/>cliente S3, utilidades geográficas"]:::transversal
@@ -270,7 +270,7 @@ Cada app tem um módulo `tasks.py` só quando roda algo em segundo plano.
 | `imoveis` | Edificações (Google Open Buildings), uso por lote (SEFIN), macrozoneamento, IPTU e áreas edificadas por bairro |
 | `indicadores` | Painel da visão geral, instantâneos diários, indicadores externos por bairro (Censo, IDH, renda, ilha de calor), regra 3-30-300, "Onde plantar" e dados da URBFOR |
 | `mapa` | Vector tiles com escopo, busca global, camadas, linha do tempo e seleção por área |
-| `relatorios` | Análises, exportações (CSV, XLSX, GeoJSON, PDF) e registro de cada exportação |
+| `relatorios` | Análises, exportações (CSV, XLSX, GeoJSON, PDF), pacote de dados para pesquisa (ZIP com GeoPackage, CSV, dicionário, fontes e metadados) e registro de cada exportação |
 
 ### Vector tiles do mapa
 
@@ -297,6 +297,7 @@ O `beat` lê `CELERY_BEAT_SCHEDULE` em `backend/config/settings.py`, no fuso
 | Tarefa agendada | Quando | O que faz |
 | --- | --- | --- |
 | `registrar_indicadores` | todo dia, 01:30 | Grava os instantâneos da visão geral por território |
+| `expirar_pacotes_pesquisa` | todo dia, 03:05 | Apaga do armazenamento os pacotes para pesquisa vencidos |
 | `limpar_notificacoes_antigas` | todo dia, 02:15 | Apaga notificações vencidas pela retenção |
 | `retomar_referencias_com_erro` | todo dia, 05:45 | Tenta de novo as referências de espécies que falharam |
 | `disparar_conectores_vencidos` | de hora em hora (minuto 10) | Sincroniza os conectores cuja periodicidade venceu |
@@ -312,8 +313,8 @@ O `beat` lê `CELERY_BEAT_SCHEDULE` em `backend/config/settings.py`, no fuso
 
 Tarefas sob demanda, disparadas pela API ou por outra tarefa:
 `confirmar_importacao` (importação grande), `processar_lote` (detecção),
-`sincronizar_conector`, `executar_operacao_em_lote`, `atualizar_referencias_especie`
-e `enviar_email_notificacao`.
+`sincronizar_conector`, `executar_operacao_em_lote`, `atualizar_referencias_especie`,
+`gerar_pacote_pesquisa` (pacote para pesquisa grande) e `enviar_email_notificacao`.
 
 ### Componentes do painel web
 

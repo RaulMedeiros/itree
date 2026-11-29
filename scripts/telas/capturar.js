@@ -351,6 +351,16 @@ async function tela(p, nome, caminho, { esperar, acao, espera = 1200, inteira = 
     espera: 3000,
     inteira: true,
   });
+  await tela(p, "64-pacote-pesquisa", "/analises", {
+    esperar: /Pacote para pesquisa/,
+    espera: 2500,
+    acao: async (p) => {
+      await p
+        .getByRole("heading", { name: /Pacote para pesquisa/ })
+        .first()
+        .scrollIntoViewIfNeeded();
+    },
+  });
   await tela(p, "63-arvore-data-plantio", `/inventario/arvores/${ids.arvore_plantio}`, {
     esperar: /Plantada em/,
     espera: 2500,

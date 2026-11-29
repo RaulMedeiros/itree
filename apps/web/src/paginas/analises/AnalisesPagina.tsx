@@ -34,6 +34,8 @@ import {
   type CriterioOrdem,
 } from "./linhas";
 import { Selo } from "../../ui/selo";
+import { decodificarArea } from "../../mapa/areaUrl";
+import { PacotePesquisa } from "./PacotePesquisa";
 
 export interface BuscaAnalises {
   analise?: string;
@@ -41,6 +43,8 @@ export interface BuscaAnalises {
   fim?: string;
   /** Quais árvores entram na contagem: todas (padrão) ou só as confirmadas. */
   contagem?: "confirmadas";
+  /** Área desenhada no mapa (codificada como na URL do mapa), para o pacote para pesquisa. */
+  area?: string;
 }
 
 interface SerieMensal {
@@ -293,6 +297,13 @@ export function AnalisesPagina() {
             </p>
           )}
         </section>
+      )}
+
+      {podeExportar && (
+        <PacotePesquisa
+          area={decodificarArea(filtros.area)}
+          contagemInicial={contagemDaUrl(filtros.contagem)}
+        />
       )}
 
       <div className="mb-3 flex flex-wrap items-center gap-2">

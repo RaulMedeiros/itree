@@ -659,6 +659,7 @@ const analises = createRoute({
     inicio: dataOpcionalF2,
     fim: dataOpcionalF2,
     contagem: contagemOpcional,
+    area: textoOpcional,
   }),
   component: () => (
     <Exige permissao="relatorios.ler">

@@ -244,8 +244,37 @@ def test_importa_pela_api_com_as_urls_oficiais():
     ]
 
 
+@pytest.fixture
+def sem_espera(monkeypatch):
+    from itree.areas_verdes.management.commands import importar_areas_verdes as cmd
+
+    monkeypatch.setattr(cmd.time, "sleep", lambda s: None)
+
+
 @responses.activate
-def test_falha_da_api_nao_deixa_importacao_parcial():
+def test_conexao_derrubada_e_tentada_de_novo(sem_espera):
+    """O Fortaleza em Mapas às vezes derruba a conexão no meio: a importação tenta de novo."""
+    import requests
+
+    url = "https://mapas.fortaleza.ce.gov.br/api/v1/geojson?id={}"
+    responses.get(url.format(99), body=Path(PRACAS).read_text(), content_type="application/json")
+    responses.get(url.format(86), body=requests.ConnectionError("Connection reset by peer"))
+    responses.get(url.format(86), body=Path(PARQUES).read_text(), content_type="application/json")
+    responses.get(url.format(737), body=Path(UCS).read_text(), content_type="application/json")
+    call_command("importar_areas_verdes")
+    assert AreaVerde.objects.count() == 7
+
+
+@responses.activate
+def test_erro_4xx_nao_e_tentado_de_novo(sem_espera):
+    responses.get("https://mapas.fortaleza.ce.gov.br/api/v1/geojson?id=99", status=404)
+    with pytest.raises(CommandError, match="Falha ao obter"):
+        call_command("importar_areas_verdes")
+    assert len(responses.calls) == 1
+
+
+@responses.activate
+def test_falha_da_api_nao_deixa_importacao_parcial(sem_espera):
     responses.get(
         "https://mapas.fortaleza.ce.gov.br/api/v1/geojson?id=99",
         body=Path(PRACAS).read_text(),

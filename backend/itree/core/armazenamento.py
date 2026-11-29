@@ -49,10 +49,12 @@ def url_upload(chave: str, tipo_conteudo: str, tamanho: int, expira: int = 300) 
     )
 
 
-def url_download(chave: str, expira: int = 300) -> str:
-    return cliente_publico().generate_presigned_url(
-        "get_object", Params={"Bucket": settings.S3_BUCKET, "Key": chave}, ExpiresIn=expira
-    )
+def url_download(chave: str, expira: int = 300, nome_arquivo: str | None = None) -> str:
+    """URL assinada de leitura. Com ``nome_arquivo``, o navegador baixa o arquivo com esse nome."""
+    params = {"Bucket": settings.S3_BUCKET, "Key": chave}
+    if nome_arquivo:
+        params["ResponseContentDisposition"] = f'attachment; filename="{nome_arquivo}"'
+    return cliente_publico().generate_presigned_url("get_object", Params=params, ExpiresIn=expira)
 
 
 def metadados(chave: str) -> dict | None:
@@ -73,4 +75,11 @@ def ler(chave: str) -> bytes:
 def gravar(chave: str, conteudo: bytes, tipo_conteudo: str) -> None:
     cliente_interno().put_object(
         Bucket=settings.S3_BUCKET, Key=chave, Body=conteudo, ContentType=tipo_conteudo
+    )
+
+
+def enviar_arquivo(caminho: str, chave: str, tipo_conteudo: str) -> None:
+    """Envia um arquivo do disco em partes (arquivos grandes, sem carregá-los na memória)."""
+    cliente_interno().upload_file(
+        caminho, settings.S3_BUCKET, chave, ExtraArgs={"ContentType": tipo_conteudo}
     )
