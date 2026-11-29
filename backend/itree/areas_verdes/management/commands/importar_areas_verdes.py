@@ -18,6 +18,7 @@ Não importa nenhum campo de pessoa. A adoção de praças (mapa 622) tem comand
 
 import json
 import re
+import time
 from datetime import date
 
 import pghistory
@@ -203,6 +204,30 @@ def _multipoligono(geometria: dict, srid: int) -> MultiPolygon:
     raise CommandError(f"Geometria {geos.geom_type} não é polígono.")
 
 
+TENTATIVAS = 4
+
+
+def baixar_json(url: str, tentativas: int = TENTATIVAS, espera_s: float = 2.0) -> dict:
+    """GET com novas tentativas: o Fortaleza em Mapas às vezes derruba a conexão no meio
+    (connection reset) e a importação mensal não deve falhar por isso. Erro HTTP 4xx não é
+    repetido."""
+    ultimo = None
+    for tentativa in range(1, tentativas + 1):
+        try:
+            resposta = requests.get(url, timeout=TIMEOUT_S, headers={"User-Agent": "iTree"})
+            resposta.raise_for_status()
+            return resposta.json()
+        except requests.HTTPError as exc:
+            if exc.response is not None and 400 <= exc.response.status_code < 500:
+                raise CommandError(f"Falha ao obter {url}: {exc}") from exc
+            ultimo = exc
+        except (requests.RequestException, ValueError) as exc:
+            ultimo = exc
+        if tentativa < tentativas:
+            time.sleep(espera_s * tentativa)
+    raise CommandError(f"Falha ao obter {url} após {tentativas} tentativas: {ultimo}") from ultimo
+
+
 def ler_feicoes(arquivo: str | None, mapa: int, base: str) -> dict:
     """GeoJSON do arquivo local ou da API; trata como dado não confiável (só lê JSON)."""
     if arquivo:
@@ -213,12 +238,7 @@ def ler_feicoes(arquivo: str | None, mapa: int, base: str) -> dict:
             raise CommandError(f"Não foi possível ler {arquivo}: {exc}") from exc
     else:
         url = url_do_mapa(mapa, base)
-        try:
-            resposta = requests.get(url, timeout=TIMEOUT_S, headers={"User-Agent": "iTree"})
-            resposta.raise_for_status()
-            dados = resposta.json()
-        except (requests.RequestException, ValueError) as exc:
-            raise CommandError(f"Falha ao obter {url}: {exc}") from exc
+        dados = baixar_json(url)
     if not isinstance(dados, dict) or not isinstance(dados.get("features"), list):
         raise CommandError("A fonte não devolveu uma FeatureCollection GeoJSON.")
     return dados

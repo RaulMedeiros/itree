@@ -101,6 +101,7 @@ export function GraficoMensal({
   const marcas = [0, maximo / 2, maximo];
   // Cada rótulo de mês precisa de ~52 px no celular: só um a cada `salto`, sempre incluindo o último.
   const salto = estreito ? Math.max(2, Math.ceil(52 / passo)) : 2;
+  const ultimoParcial = parcial != null && meses[meses.length - 1] === parcial;
 
   return (
     <div>
@@ -159,12 +160,18 @@ export function GraficoMensal({
             </g>
           ))}
           {meses.map((mes, i) =>
-            (meses.length - 1 - i) % salto !== 0 ? null : (
+            (meses.length - 1 - i) % salto !== 0 ||
+            // "(parcial)" alonga o último rótulo: some o anterior quando não há espaço.
+            (ultimoParcial &&
+              i < meses.length - 1 &&
+              (meses.length - 1 - i) * passo < 110) ? null : (
               <text
                 key={mes}
                 x={x(i)}
                 y={A - 8}
-                textAnchor={estreito && i === meses.length - 1 ? "end" : "middle"}
+                textAnchor={
+                  (estreito || ultimoParcial) && i === meses.length - 1 ? "end" : "middle"
+                }
                 fontSize={fonte}
                 className="fill-texto-suave"
               >
