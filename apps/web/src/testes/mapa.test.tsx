@@ -1158,7 +1158,7 @@ describe("mapa de calor das árvores no zoom afastado", () => {
     };
     expect(calor.type).toBe("heatmap");
     expect(calor.antesDe).toBe("arvores-pontos");
-    expect(calor.maxzoom).toBe(16);
+    expect(calor.maxzoom).toBe(ZOOM_INDIVIDUAL_ARVORES);
     // O peso é a contagem da célula que o servidor manda.
     expect(JSON.stringify(calor.paint["heatmap-weight"])).toContain('["get","quantidade"]');
     const pontos = mapa.camadaDe("arvores-pontos") as { filter?: unknown; minzoom?: number };
@@ -1168,7 +1168,7 @@ describe("mapa de calor das árvores no zoom afastado", () => {
     expect(mapa.getLayer("arvores-grupos")).toBeUndefined();
   });
 
-  it("a rampa é de um só tom e transparente onde não há árvore", () => {
+  it("a rampa vai do verde ao vermelho e é transparente onde não há árvore", () => {
     for (const rampa of Object.values(RAMPA_CALOR)) {
       expect(rampa[0]![0]).toBe(0);
       expect(rampa[0]![1]).toMatch(/, 0\)$/);

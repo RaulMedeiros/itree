@@ -13,31 +13,31 @@ import type { TipoBase } from "./estilo";
  */
 export const ZOOM_INDIVIDUAL_ARVORES = 15;
 
-/** Zoom em que o calor começa a sumir e em que já sumiu (os pontos aparecem no meio). */
-export const ZOOM_CALOR_SOME = [14, 16] as const;
+/** Zoom em que o calor começa a sumir e em que já sumiu, quando os pontos aparecem. */
+export const ZOOM_CALOR_SOME = [14, ZOOM_INDIVIDUAL_ARVORES] as const;
 
 /** Uma célula com muitas árvores não satura o calor sozinha: o peso para de crescer aqui. */
 const PESO_MAXIMO = 8;
 
 /**
- * Rampa sequencial de um só tom (verde da marca, do claro ao escuro), transparente onde não há
- * árvore. Sobre o satélite, escuro, a rampa se inverte: densidade alta fica clara.
+ * Rampa do calor, do verde (poucas árvores por área) ao vermelho (muitas), passando por amarelo e
+ * laranja; transparente onde não há árvore. A mesma nos dois mapas base: as cores são saturadas o
+ * bastante para aparecer sobre o satélite. O calor some antes de os pontos aparecerem (zoom 15),
+ * então a rampa nunca divide a tela com as cores da condição aparente.
  */
+const RAMPA_VERDE_VERMELHO: readonly [number, string][] = [
+  [0, "rgba(47, 158, 68, 0)"],
+  [0.1, "rgba(47, 158, 68, 0.55)"],
+  [0.3, "#74b816"],
+  [0.5, "#fab005"],
+  [0.7, "#f76707"],
+  [0.85, "#e03131"],
+  [1, "#a51111"],
+];
+
 export const RAMPA_CALOR: Record<TipoBase, readonly [number, string][]> = {
-  ruas: [
-    [0, "rgba(143, 211, 168, 0)"],
-    [0.12, "rgba(143, 211, 168, 0.55)"],
-    [0.35, "#56b07c"],
-    [0.65, "#1f6b45"],
-    [1, "#0b3d2a"],
-  ],
-  satelite: [
-    [0, "rgba(31, 107, 69, 0)"],
-    [0.12, "rgba(86, 176, 124, 0.6)"],
-    [0.35, "#56b07c"],
-    [0.65, "#8fd3a8"],
-    [1, "#e3f1e8"],
-  ],
+  ruas: RAMPA_VERDE_VERMELHO,
+  satelite: RAMPA_VERDE_VERMELHO,
 };
 
 export const corDoCalor = (base: TipoBase): ExpressionSpecification =>

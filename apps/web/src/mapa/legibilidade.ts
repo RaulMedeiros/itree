@@ -73,6 +73,6 @@ export function aplicarLegibilidade(
   );
   pintar("alertas-borda", "line-color", base === "satelite" ? COR_ALERTA_SATELITE : COR_ALERTA);
   for (const [k, v] of Object.entries(pinturaArvores)) pintar("arvores-pontos", k, v);
-  // Calor: sobre o satélite, a rampa se inverte (densidade alta fica clara).
+  // Calor: a rampa é a mesma nos dois mapas base; reaplicada para manter a camada coerente.
   pintar("arvores-calor", "heatmap-color", corDoCalor(base));
 }
