@@ -280,9 +280,11 @@ Cada app tem um módulo `tasks.py` só quando roda algo em segundo plano.
 uma exige a permissão própria. As regras principais estão em
 `backend/itree/mapa/views.py`:
 
-- **Árvores, ocorrências e tarefas:** abaixo do zoom 12, as árvores vêm
-  agrupadas por bairro; abaixo do 16, em células com a contagem; a partir do 16,
-  uma feição por registro. Árvores e ocorrências aceitam `ate` (linha do tempo).
+- **Árvores:** abaixo do zoom 15, células finas (8 px de tela) com a contagem,
+  que a tela desenha como mapa de calor; a partir do 15, uma feição por árvore.
+- **Ocorrências e tarefas:** abaixo do zoom 16, células com a contagem; a partir
+  do 16, uma feição por registro. Árvores e ocorrências aceitam `ate` (linha do
+  tempo).
 - **Iluminação e edificações:** centenas de milhares de feições, sem
   agrupamento, só a partir do zoom 15. Abaixo dele o tile vem vazio.
 - **Camadas de referência dos conectores** e a camada de população por bairro

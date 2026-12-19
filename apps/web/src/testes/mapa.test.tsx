@@ -8,11 +8,8 @@ import { criarServidor } from "./servidorPadrao";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { COR_POR_VALOR, ROTULOS_CLASSES_ARBORIZACAO } from "../mapa/coropletica";
-import {
-  ZOOM_AGRUPA_BAIRRO,
-  filtroArvoreIndividual,
-  filtroGrupoDeArvores,
-} from "../mapa/simbologia";
+import { RAMPA_CALOR, ZOOM_INDIVIDUAL_ARVORES } from "../mapa/calor";
+import { filtroArvoreIndividual } from "../mapa/simbologia";
 import { mapasCriados } from "./mapaFalso";
 
 vi.mock("react-oidc-context", () => ({
@@ -1035,7 +1032,7 @@ describe("painel de camadas: grupo Filtros (R2-06)", () => {
 });
 
 describe("agrupamentos legíveis no zoom afastado (R2-07)", () => {
-  it("ocorrências ficam acima das árvores e nunca cedem lugar; grupos de árvores cedem", async () => {
+  it("ocorrências ficam acima das árvores e nunca cedem lugar", async () => {
     servidor.use(
       http.get(`${API}/api/v1/eu`, () =>
         HttpResponse.json({ ...GESTOR, permissoes: [...GESTOR.permissoes, "ocorrencias.ler"] }),
@@ -1045,9 +1042,8 @@ describe("agrupamentos legíveis no zoom afastado (R2-07)", () => {
     await vi.waitFor(() => expect(mapa.getLayer("ocorrencias-grupos")).toBeDefined());
     const ordem = mapa.camadas.map((c) => c.id);
     for (const ocorrencia of ["ocorrencias-grupos", "ocorrencias-pontos"])
-      for (const arvore of ["arvores-pontos", "arvores-grupos"])
+      for (const arvore of ["arvores-pontos", "arvores-calor"])
         expect(ordem.indexOf(ocorrencia)).toBeGreaterThan(ordem.indexOf(arvore));
-    expect(mapa.getLayer("arvores-grupos")?.layout?.["icon-allow-overlap"]).toBe(false);
     expect(mapa.getLayer("ocorrencias-grupos")?.layout?.["icon-allow-overlap"]).toBe(true);
     expect(mapa.getLayer("ocorrencias-pontos")?.layout?.["icon-allow-overlap"]).toBe(true);
   });
@@ -1151,69 +1147,42 @@ describe("Supressão anual (PRODES Caatinga) (F-02)", () => {
   });
 });
 
-describe("árvores agrupadas por bairro no zoom afastado (M-29)", () => {
-  it("o grupo de bairro é um grupo mesmo com uma só árvore, e nunca uma árvore individual", async () => {
+describe("mapa de calor das árvores no zoom afastado", () => {
+  it("o calor fica sob os pontos e some ao aproximar; os pontos só aparecem a partir do zoom 15", async () => {
     const mapa = await abrirMapa();
-    expect((mapa.camadaDe("arvores-pontos") as { filter?: unknown }).filter).toEqual(
-      filtroArvoreIndividual,
-    );
-    expect((mapa.camadaDe("arvores-grupos") as { filter?: unknown }).filter).toEqual(
-      filtroGrupoDeArvores,
-    );
-    // Só o grupo de bairro traz `bairro`: `has` o separa da célula e da árvore.
-    expect(JSON.stringify(filtroArvoreIndividual)).toContain('["!",["has","bairro"]]');
-    expect(JSON.stringify(filtroGrupoDeArvores)).toContain('["has","bairro"]');
-  });
-
-  it("a dica do grupo de bairro diz o bairro e a contagem", async () => {
-    const mapa = await abrirMapa();
-    act(() =>
-      mapa.emitir(
-        "mousemove",
-        {
-          point: { x: 5, y: 5 },
-          features: [{ properties: { bairro: "Meireles", quantidade: 37 } }],
-        },
-        "arvores-grupos",
-      ),
-    );
-    expect(
-      await screen.findByText("Meireles · 37 árvores — clique para aproximar"),
-    ).toBeInTheDocument();
-    act(() =>
-      mapa.emitir(
-        "mousemove",
-        { point: { x: 5, y: 5 }, features: [{ properties: { bairro: "Aldeota", quantidade: 1 } }] },
-        "arvores-grupos",
-      ),
-    );
-    expect(
-      await screen.findByText("Aldeota · 1 árvore — clique para aproximar"),
-    ).toBeInTheDocument();
-  });
-
-  it("clicar no grupo de bairro aproxima até sair do agrupamento por bairro", async () => {
-    const mapa = await abrirMapa();
-    mapa.zoom = 9;
-    const evento = {
-      lngLat: { lng: -38.5, lat: -3.7 },
-      features: [{ properties: { bairro: "Meireles", quantidade: 37 } }],
+    const calor = mapa.getLayer("arvores-calor") as unknown as {
+      type: string;
+      antesDe?: string;
+      maxzoom?: number;
+      paint: Record<string, unknown>;
     };
-    act(() => mapa.emitir("click", evento, "arvores-grupos"));
-    // 9 + 2,5 ainda estaria agrupado por bairro: vai a 12,5, já em células.
-    expect(mapa.easeTo).toHaveBeenCalledWith(
-      expect.objectContaining({ zoom: ZOOM_AGRUPA_BAIRRO + 0.5 }),
-    );
-    // A célula comum segue com +2,5.
-    mapa.easeTo.mockClear();
-    act(() =>
-      mapa.emitir(
-        "click",
-        { ...evento, features: [{ properties: { quantidade: 12 } }] },
-        "arvores-grupos",
-      ),
-    );
-    expect(mapa.easeTo).toHaveBeenCalledWith(expect.objectContaining({ zoom: 11.5 }));
+    expect(calor.type).toBe("heatmap");
+    expect(calor.antesDe).toBe("arvores-pontos");
+    expect(calor.maxzoom).toBe(16);
+    // O peso é a contagem da célula que o servidor manda.
+    expect(JSON.stringify(calor.paint["heatmap-weight"])).toContain('["get","quantidade"]');
+    const pontos = mapa.camadaDe("arvores-pontos") as { filter?: unknown; minzoom?: number };
+    expect(pontos.filter).toEqual(filtroArvoreIndividual);
+    expect(pontos.minzoom).toBe(ZOOM_INDIVIDUAL_ARVORES);
+    // Não há mais bolhas de grupo de árvores.
+    expect(mapa.getLayer("arvores-grupos")).toBeUndefined();
+  });
+
+  it("a rampa é de um só tom e transparente onde não há árvore", () => {
+    for (const rampa of Object.values(RAMPA_CALOR)) {
+      expect(rampa[0]![0]).toBe(0);
+      expect(rampa[0]![1]).toMatch(/, 0\)$/);
+      expect(rampa.at(-1)![0]).toBe(1);
+    }
+  });
+
+  it("a legenda explica o calor no lugar do anel de grupo", async () => {
+    await abrirMapa();
+    const usuario = userEvent.setup();
+    const botao = screen.queryByRole("button", { name: "Legenda" });
+    if (botao && botao.getAttribute("aria-expanded") === "false") await usuario.click(botao);
+    expect(await screen.findByTestId("legenda-calor")).toHaveTextContent("Densidade de árvores");
+    expect(screen.queryByText("Grupo: o anel mostra a pior condição")).not.toBeInTheDocument();
   });
 });
 

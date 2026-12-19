@@ -16,11 +16,12 @@ import {
   OPACIDADE_HACHURA_AREA_VERDE,
   aoFaltarImagem,
   filtroArvoreIndividual,
-  filtroGrupoDeArvores,
   layoutGrupo,
   pinturaArvores,
   registrarIcones,
 } from "../../mapa/simbologia";
+import { ZOOM_MINIMO_PONTOS, adicionarCalorArvores } from "../../mapa/calor";
+import { AmostraCalor } from "../../mapa/LegendaCalor";
 import { adicionarRealce, definirRealce, type FeicaoTerritorio } from "../../mapa/realce";
 import { urlApi } from "../../mapa/url";
 
@@ -96,17 +97,11 @@ export function MapaDoBairro({ bairro }: { bairro: FichaBairro }) {
         type: "circle",
         source: "arvores",
         "source-layer": "arvores",
+        minzoom: ZOOM_MINIMO_PONTOS,
         filter: filtroArvoreIndividual,
         paint: pinturaArvores("condicao") as never,
       });
-      m.addLayer({
-        id: "arvores-grupos",
-        type: "symbol",
-        source: "arvores",
-        "source-layer": "arvores",
-        filter: filtroGrupoDeArvores,
-        layout: layoutGrupo("arvores") as never,
-      });
+      adicionarCalorArvores(m, "ruas", "arvores-pontos");
     }
     if (podeOcorrencias) {
       m.addSource("ocorrencias", {
@@ -183,13 +178,16 @@ export function MapaDoBairro({ bairro }: { bairro: FichaBairro }) {
 
 const CONDICOES = ["boa", "regular", "ruim", "morta", "nao_avaliada"] as const;
 
-/** Legenda no pé do mapa: cor da condição, triângulo da ocorrência e as áreas verdes. */
+/** Legenda no pé do mapa: calor, cor da condição, triângulo da ocorrência e as áreas verdes. */
 function LegendaCompacta({ ocorrencias }: { ocorrencias: boolean }) {
   return (
     <ul
       aria-label="Legenda do mapa do bairro"
       className="flex flex-wrap gap-x-4 gap-y-1 border-t border-borda px-4 py-2.5 text-xs text-texto-suave"
     >
+      <li className="flex items-center gap-1.5">
+        <AmostraCalor /> Densidade de árvores (cada árvore aparece ao aproximar)
+      </li>
       {CONDICOES.map((c) => (
         <li key={c} className="flex items-center gap-1.5">
           <span

@@ -153,7 +153,7 @@ def test_filtro_de_condicao_vale_para_a_condicao_na_data(cliente, revisor, tecni
     assert _tile_arvores(cliente, revisor, lon, lat, ate=_mes(80), condicao_aparente="ruim") == []
 
 
-def test_grupo_de_bairro_na_data_conta_so_as_existentes_e_usa_a_condicao_da_data(
+def test_celula_do_calor_na_data_conta_so_as_existentes_e_usa_a_condicao_da_data(
     cliente, revisor, tecnico_a, territorios
 ):
     velha = _arvore(cadastrada_ha=200, condicao="morta")
@@ -161,12 +161,8 @@ def test_grupo_de_bairro_na_data_conta_so_as_existentes_e_usa_a_condicao_da_data
     _arvore(cadastrada_ha=20)  # cadastrada depois da data
     x, y = _tile(PONTO_A["longitude"], PONTO_A["latitude"], 10)
     r = cliente.como(revisor).get(f"/api/v1/mapa/tiles/arvores/10/{x}/{y}", {"ate": _mes(80)})
-    (grupo,) = [
-        f
-        for f in decodificar(r.content, 10, x, y)["arvores"]
-        if f["props"].get("bairro") == "Bairro A"
-    ]
-    assert (grupo["props"]["quantidade"], grupo["props"]["pior_condicao"]) == (1, "boa")
+    (celula,) = decodificar(r.content, 10, x, y)["arvores"]
+    assert (celula["props"]["quantidade"], celula["props"]["condicao"]) == (1, "boa")
 
 
 # --- ocorrências abertas na data --------------------------------------------------------------
