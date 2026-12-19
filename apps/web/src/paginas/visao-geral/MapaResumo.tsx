@@ -10,10 +10,11 @@ import { limitesDosPontos } from "../../mapa/enquadramento";
 import {
   CORES_CONDICAO,
   aoFaltarImagem,
-  iconeGrupo,
   pinturaArvores,
   registrarIcones,
 } from "../../mapa/simbologia";
+import { ZOOM_MINIMO_PONTOS, adicionarCalorArvores } from "../../mapa/calor";
+import { AmostraCalor } from "../../mapa/LegendaCalor";
 import { urlApi } from "../../mapa/url";
 
 /** Mapa do território na visão geral: árvores pela condição aparente. */
@@ -43,17 +44,11 @@ export function MapaResumo() {
       type: "circle",
       source: "arvores",
       "source-layer": "arvores",
+      minzoom: ZOOM_MINIMO_PONTOS,
       filter: ["==", ["get", "quantidade"], 1],
       paint: pinturaArvores("condicao") as never,
     });
-    m.addLayer({
-      id: "grupos",
-      type: "symbol",
-      source: "arvores",
-      "source-layer": "arvores",
-      filter: [">", ["get", "quantidade"], 1],
-      layout: { "icon-image": iconeGrupo("arvores"), "icon-allow-overlap": true },
-    });
+    adicionarCalorArvores(m, "ruas", "arvores");
     setPronto(true);
   };
 
@@ -74,8 +69,9 @@ export function MapaResumo() {
     // O município inteiro quase não mostra árvores: depois de carregar os tiles, reenquadra pela
     // extensão do que há de dado (R3-16).
     m.once("idle", () => {
+      // A camada de calor não responde a `queryRenderedFeatures`: lê as feições da fonte.
       const pontos = m
-        .queryRenderedFeatures({ layers: ["arvores", "grupos"] })
+        .querySourceFeatures("arvores", { sourceLayer: "arvores" })
         .flatMap((f) =>
           f.geometry.type === "Point" ? [f.geometry.coordinates as [number, number]] : [],
         );
@@ -89,7 +85,9 @@ export function MapaResumo() {
       <div className="flex items-center justify-between px-4 pt-4 pb-2">
         <div>
           <h2 className="font-semibold">Árvores no território</h2>
-          <p className="text-xs text-texto-suave">Cor pela condição aparente validada</p>
+          <p className="text-xs text-texto-suave">
+            Densidade de árvores; ao aproximar, cor pela condição aparente validada
+          </p>
         </div>
         <Link
           to="/mapa"
@@ -117,12 +115,7 @@ export function MapaResumo() {
           </li>
         ))}
         <li className="flex items-center gap-1.5">
-          <span
-            aria-hidden
-            className="inline-block size-3.5 shrink-0 rounded-full border-[3px] bg-white"
-            style={{ borderColor: CORES_CONDICAO.ruim }}
-          />
-          Grupo: o anel mostra a pior condição
+          <AmostraCalor /> Densidade de árvores (cada árvore aparece ao aproximar)
         </li>
       </ul>
     </section>

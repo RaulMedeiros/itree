@@ -217,7 +217,7 @@ describe("camadas de referência no painel do mapa", () => {
     await waitFor(() => expect(mapa.getLayer("ref-c-1-ponto")).toBeDefined());
     const antes = mapa.getLayer("ref-c-1-ponto")?.antesDe;
     expect([
-      "arvores-grupos",
+      "arvores-calor",
       "arvores-pontos",
       "ocorrencias-grupos",
       "ocorrencias-pontos",

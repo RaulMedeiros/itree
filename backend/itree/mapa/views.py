@@ -43,9 +43,13 @@ ZOOM_MINIMO_INDIVIDUAL = {
 CIRCUNFERENCIA_3857 = 40075016.68557849
 # Zoom até o qual as células de agrupamento são maiores (menos agrupamentos amontoados).
 ZOOM_MUNICIPIO = 11
-# Abaixo deste zoom, as árvores vêm agrupadas por bairro (um grupo por bairro, no ponto interior
-# do polígono), e não em células (M-29). O mesmo valor está em `apps/web/src/mapa/simbologia.ts`.
-ZOOM_AGRUPA_BAIRRO = 12
+# Árvores: abaixo deste zoom o mapa mostra um mapa de calor (densidade), e não grupos com contagem.
+# O servidor entrega células finas com a contagem (``quantidade``), que é o peso do calor; a partir
+# dele, cada árvore vira uma feição. O mesmo valor está em `apps/web/src/mapa/calor.ts`.
+ZOOM_INDIVIDUAL_ARVORES = 15
+# Lado da célula do mapa de calor, em pixels de tela: fina o bastante para o calor seguir as ruas e
+# grossa o bastante para o tile não levar uma feição por árvore em zoom de cidade.
+CELULA_PX_CALOR = 8
 # O MapLibre desenha tiles vetoriais de 512 px. A célula é dimensionada em pixels de tela,
 # acima do maior ícone de grupo (46 px, em `simbologia.ts`), para as bolhas não se tocarem.
 TILE_PX = 512
@@ -59,6 +63,11 @@ def tamanho_da_celula(z: int) -> float:
     ali as contagens são altas e os ícones, grandes (R2-07, C-08)."""
     px = CELULA_PX_MUNICIPIO if z <= ZOOM_MUNICIPIO else CELULA_PX_BAIRRO
     return CIRCUNFERENCIA_3857 / 2**z * px / TILE_PX
+
+
+def tamanho_da_celula_calor(z: int) -> float:
+    """Lado da célula do mapa de calor das árvores (m, EPSG:3857), fixo em pixels de tela."""
+    return CIRCUNFERENCIA_3857 / 2**z * CELULA_PX_CALOR / TILE_PX
 
 
 def _filtros_arvores(params, periodo: "tempo.Periodo | None" = None) -> tuple[str, dict]:
@@ -269,66 +278,6 @@ def _base_da_camada(definicao: dict, periodo: "tempo.Periodo | None") -> str:
     return base(periodo) if callable(base) else base
 
 
-def _sql_arvores_por_bairro(definicao: dict, extra: str, periodo: "tempo.Periodo | None") -> str:
-    """Tile de árvores em zoom afastado: um grupo por bairro (M-29).
-
-    O grupo conta **todas** as árvores do bairro dentro do escopo e dos filtros, e não só as que
-    caem no tile, e é desenhado no ponto interior do polígono (``ST_PointOnSurface``, sempre dentro
-    do bairro, ao contrário do centroide de um bairro em "C"). Só o tile que contém esse ponto
-    desenha o grupo. Leva a contagem (``quantidade``), a pior condição (``pior_condicao``, para o
-    anel) e o nome do bairro (``bairro``), que também distingue o grupo de bairro da árvore
-    individual. Árvores sem bairro não somem: seguem em células, como nos zooms médios."""
-    propriedades = [p.strip() for p in definicao["propriedades"].split(",")]
-    celulas = ",\n                   ".join(
-        f"CASE WHEN count(*) = 1 THEN (array_agg({p}))[1] END AS {p}" for p in propriedades
-    )
-    nulas = ", ".join("NULL" for _ in propriedades)
-    colunas = ", ".join(propriedades)
-    if periodo is None:
-        situacao, condicao, juncao = "a.situacao = 'ativa'", "a.condicao_aparente", ""
-    else:
-        situacao = tempo.arvore_na_data(periodo)
-        condicao, juncao = tempo.EXPRESSAO_CONDICAO, tempo.juncao_condicao()
-    return f"""
-        WITH env AS (SELECT ST_TileEnvelope(%(z)s, %(x)s, %(y)s) AS g),
-             pontos AS (
-                SELECT t.id, t.nome, ST_Transform(ST_PointOnSurface(t.geom), 3857) AS p
-                  FROM territorio_territorio t, env
-                 WHERE t.tipo = 'bairro' AND t.geom && ST_Transform(env.g, 4326)
-             ),
-             no_tile AS (SELECT pontos.* FROM pontos, env WHERE pontos.p && env.g),
-             base AS (
-                SELECT a.bairro_id,
-                       COALESCE(NULLIF({condicao}, ''), 'nao_avaliada') AS condicao
-                  FROM inventario_arvore a{juncao}
-                 WHERE {situacao} AND a.geom IS NOT NULL
-                   AND a.bairro_id IN (SELECT id FROM no_tile)
-                   AND ST_Intersects(a.geom, ST_GeomFromEWKB(%(area)s)){extra}
-             ),
-             por_bairro AS (
-                SELECT count(*)::int AS quantidade, {SQL_PIOR_CONDICAO} AS pior_condicao,
-                       n.nome AS bairro, ST_AsMVTGeom(n.p, env.g, 4096, 64, true) AS geom
-                  FROM base JOIN no_tile n ON n.id = base.bairro_id, env
-                 GROUP BY n.id, n.nome, n.p, env.g
-             ),
-             avulsas AS ({_base_da_camada(definicao, periodo)}{extra} AND a.bairro_id IS NULL),
-             em_celulas AS (
-                SELECT count(*)::int AS quantidade, {celulas},
-                       {SQL_PIOR_CONDICAO} AS pior_condicao,
-                       NULL::text AS bairro,
-                       ST_AsMVTGeom(ST_Centroid(ST_Collect(g3857)), env.g, 4096, 64, true) AS geom
-                  FROM avulsas, env
-                 GROUP BY ST_SnapToGrid(g3857, %(celula)s), env.g
-             )
-        SELECT ST_AsMVT(t, %(camada)s, 4096, 'geom')
-          FROM (
-            SELECT quantidade, {colunas}, pior_condicao, bairro, geom FROM em_celulas
-            UNION ALL
-            SELECT quantidade, {nulas}, pior_condicao, bairro, geom FROM por_bairro
-          ) t
-    """
-
-
 PARAM_ATE = (
     "Linha do tempo (AAAA-MM): situação ao fim desse mês. Sem ele, o mapa mostra o presente. "
     "Vale para árvores, ocorrências e alertas; iluminação e tarefas ignoram."
@@ -356,8 +305,8 @@ def tile(request: Request, camada: str, z: int, x: int, y: int):
     """Vector tile (MVT) da camada, restrito ao escopo do usuário.
 
     Abaixo do zoom 16, os pontos são agrupados em células com a contagem
-    (``quantidade``); a partir dele, cada registro vira uma feição. Só as árvores, abaixo do zoom
-    12, vêm agrupadas por bairro, com a contagem, a pior condição e o nome do bairro. Os pontos de
+    (``quantidade``); a partir dele, cada registro vira uma feição. As árvores vêm em células finas
+    (8 px de tela) abaixo do zoom 15, para o mapa de calor, e uma a uma a partir dele. Os pontos de
     iluminação pública nunca são agrupados: vêm um a um a partir do zoom 15 e, antes dele, o tile
     é vazio.
     """
@@ -387,17 +336,9 @@ def tile(request: Request, camada: str, z: int, x: int, y: int):
     if periodo is not None:
         parametros.update(periodo.parametros())
     base = _base_da_camada(definicao, periodo) + extra
-    if camada == "arvores" and z < ZOOM_AGRUPA_BAIRRO:
-        # SQL montado só a partir de constantes deste módulo; valores vão como parâmetros.
-        parametros["celula"] = tamanho_da_celula(z)
-        parametros["camada"] = camada
-        with connection.cursor() as cursor:
-            cursor.execute(_sql_arvores_por_bairro(definicao, extra, periodo), parametros)
-            dados = cursor.fetchone()[0]
-        resposta = HttpResponse(bytes(dados or b""), content_type=TIPO_MVT)
-        resposta["Cache-Control"] = "private, max-age=30"
-        return resposta
-    if z >= ZOOM_INDIVIDUAL or camada in ZOOM_MINIMO_INDIVIDUAL:
+    arvores = camada == "arvores"
+    zoom_individual = ZOOM_INDIVIDUAL_ARVORES if arvores else ZOOM_INDIVIDUAL
+    if z >= zoom_individual or camada in ZOOM_MINIMO_INDIVIDUAL:
         # SQL montado só a partir de constantes deste módulo; valores vão como parâmetros.
         selecao = f"""
             SELECT {definicao["propriedades"]}, 1 AS quantidade,
@@ -405,7 +346,7 @@ def tile(request: Request, camada: str, z: int, x: int, y: int):
               FROM base, env
         """
     else:
-        parametros["celula"] = tamanho_da_celula(z)
+        parametros["celula"] = tamanho_da_celula_calor(z) if arvores else tamanho_da_celula(z)
         # Célula com um único registro leva as mesmas propriedades da feição
         # individual, para a simbologia não depender do zoom.
         individuais = ",\n                   ".join(
@@ -414,7 +355,7 @@ def tile(request: Request, camada: str, z: int, x: int, y: int):
         )
         # Grupos de árvores indicam a pior condição contida (morta > ruim > regular > boa
         # > nao_avaliada), para o anel do grupo não esconder concentrações de problema.
-        if camada == "arvores":
+        if arvores:
             individuais += f",\n                   {SQL_PIOR_CONDICAO} AS pior_condicao"
         selecao = f"""
             SELECT count(*)::int AS quantidade,

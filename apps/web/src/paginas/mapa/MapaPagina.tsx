@@ -151,12 +151,10 @@ import {
   OPACIDADE_SUPRESSAO_ANUAL,
   ID_ILUMINACAO,
   ID_PONTO_PLANTIO,
-  ZOOM_AGRUPA_BAIRRO,
   ZOOM_ILUMINACAO,
   adicionarAneisNaoConfirmadas,
   CAMADAS_ANEL_NAO_CONFIRMADA,
   filtroArvoreIndividual,
-  filtroGrupoDeArvores,
   aoFaltarImagem,
   corDaSupressao,
   layoutGrupo,
@@ -165,6 +163,8 @@ import {
   type ModoCor,
 } from "../../mapa/simbologia";
 import { ControleIlhaCalor, LegendaIlhaCalor } from "../../mapa/ControleIlhaCalor";
+import { ZOOM_MINIMO_PONTOS, adicionarCalorArvores } from "../../mapa/calor";
+import { LegendaCalor } from "../../mapa/LegendaCalor";
 import {
   CAMADAS_EDIFICACOES,
   CAMADAS_MACROZONEAMENTO,
@@ -290,7 +290,6 @@ const FONTE_SUPRESSAO = "supressao-anual";
 
 /** Camadas operacionais com clique próprio: o clique nelas não abre a área verde por baixo. */
 const CAMADAS_COM_CLIQUE = [
-  "arvores-grupos",
   "arvores-pontos",
   "ocorrencias-grupos",
   "ocorrencias-pontos",
@@ -846,18 +845,13 @@ export function MapaPagina() {
       type: "circle",
       source: "arvores",
       "source-layer": "arvores",
+      minzoom: ZOOM_MINIMO_PONTOS,
       filter: filtroArvoreIndividual,
       paint: pinturaArvores(modoCor) as never,
     });
+    // Abaixo do zoom 15, a densidade das árvores em mapa de calor (sob os pontos).
+    adicionarCalorArvores(m, "ruas", "arvores-pontos");
     adicionarAneisNaoConfirmadas(m, filtroArvoreIndividual);
-    m.addLayer({
-      id: "arvores-grupos",
-      type: "symbol",
-      source: "arvores",
-      "source-layer": "arvores",
-      filter: filtroGrupoDeArvores,
-      layout: layoutGrupo("arvores") as never,
-    });
 
     // Pontos de plantio possível (berço vazio e toco vistos por detecção), carregados ao ligar.
     m.addSource("pontos-plantio", {
@@ -958,7 +952,6 @@ export function MapaPagina() {
     adicionarCamadasArea(m, "selecao");
 
     const interativas = [
-      "arvores-grupos",
       "arvores-pontos",
       ...(podeOcorrencias ? ["ocorrencias-grupos", "ocorrencias-pontos"] : []),
     ];
@@ -972,9 +965,8 @@ export function MapaPagina() {
         const p = e.features?.[0]?.properties ?? {};
         const quantidade = Number(p.quantidade ?? 1);
         const ehArvore = camada.startsWith("arvores");
-        const texto = p.bairro
-          ? `${p.bairro} · ${plural(quantidade, "árvore")} — clique para aproximar`
-          : quantidade > 1
+        const texto =
+          quantidade > 1
             ? `${quantidade} ${ehArvore ? "árvores" : "ocorrências"} — clique para aproximar`
             : ehArvore
               ? `ARV-${String(p.numero).padStart(6, "0")}${p.especie ? ` · ${p.especie}` : ""} · ${
@@ -988,12 +980,8 @@ export function MapaPagina() {
         const f = e.features?.[0];
         if (!f) return;
         const p = f.properties ?? {};
-        if (p.bairro || Number(p.quantidade ?? 1) > 1) {
-          // Grupo de bairro: aproxima até sair do agrupamento por bairro (M-29).
-          const alvo = p.bairro
-            ? Math.max(m.getZoom() + 2.5, ZOOM_AGRUPA_BAIRRO + 0.5)
-            : m.getZoom() + 2.5;
-          m.easeTo({ center: e.lngLat, zoom: Math.min(alvo, 18) });
+        if (Number(p.quantidade ?? 1) > 1) {
+          m.easeTo({ center: e.lngLat, zoom: Math.min(m.getZoom() + 2.5, 18) });
           return;
         }
         if (desenhando.current) return;
@@ -1361,7 +1349,7 @@ export function MapaPagina() {
     const definir = (ids: string[], v: boolean) => {
       for (const id of ids) if (m.getLayer(id)) m.setLayoutProperty(id, "visibility", vis(v));
     };
-    definir(["arvores-grupos", "arvores-pontos", ...CAMADAS_ANEL_NAO_CONFIRMADA], mostrarArvores);
+    definir(["arvores-calor", "arvores-pontos", ...CAMADAS_ANEL_NAO_CONFIRMADA], mostrarArvores);
     definir(["pontos-plantio"], mostrarPlantio);
     definir(["ocorrencias-grupos", "ocorrencias-pontos"], mostrarOcorrencias);
     definir(["alertas-area", "alertas-borda", "alertas-pontos"], mostrarAlertas);
@@ -1498,18 +1486,12 @@ export function MapaPagina() {
       type: "circle",
       source: "arvores",
       "source-layer": "arvores",
+      minzoom: ZOOM_MINIMO_PONTOS,
       filter: filtroArvoreIndividual,
       paint: pinturaArvores(modoCor, base) as never,
     });
+    adicionarCalorArvores(m, base, "arvores-pontos");
     adicionarAneisNaoConfirmadas(m, filtroArvoreIndividual);
-    m.addLayer({
-      id: "arvores-grupos",
-      type: "symbol",
-      source: "arvores",
-      "source-layer": "arvores",
-      filter: filtroGrupoDeArvores,
-      layout: layoutGrupo("arvores") as never,
-    });
     if (podeOcorrencias) {
       m.addSource("ocorrencias", {
         type: "vector",
@@ -2479,17 +2461,6 @@ function AmostraPlantio() {
   );
 }
 
-/** Amostra do ícone de grupo: miolo neutro e anel na cor da pior condição. */
-function AnelGrupo() {
-  return (
-    <span
-      aria-hidden
-      className="inline-block size-3.5 shrink-0 rounded-full border-[3px] bg-white"
-      style={{ borderColor: CORES_CONDICAO.ruim }}
-    />
-  );
-}
-
 function Triangulo({ cor, risco }: { cor: string; risco?: boolean }) {
   return (
     <svg viewBox="0 0 12 12" className="size-3.5">
@@ -2728,9 +2699,7 @@ function Legenda({
                       </li>
                     ))}
               </ul>
-              <p className="mt-1.5 flex items-center gap-1.5">
-                <AnelGrupo /> Grupo: o anel mostra a pior condição
-              </p>
+              <LegendaCalor />
               <p className="mt-1.5 flex items-center gap-1.5" data-testid="legenda-nao-confirmada">
                 <AnelNaoConfirmada /> Detectada, ainda não confirmada
               </p>

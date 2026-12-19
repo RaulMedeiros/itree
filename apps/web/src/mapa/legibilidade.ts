@@ -1,5 +1,6 @@
 import type { Map as MapaMapLibre } from "maplibre-gl";
 
+import { corDoCalor } from "./calor";
 import type { TipoBase } from "./estilo";
 import {
   CORES_AREA_VERDE,
@@ -72,4 +73,6 @@ export function aplicarLegibilidade(
   );
   pintar("alertas-borda", "line-color", base === "satelite" ? COR_ALERTA_SATELITE : COR_ALERTA);
   for (const [k, v] of Object.entries(pinturaArvores)) pintar("arvores-pontos", k, v);
+  // Calor: sobre o satélite, a rampa se inverte (densidade alta fica clara).
+  pintar("arvores-calor", "heatmap-color", corDoCalor(base));
 }
