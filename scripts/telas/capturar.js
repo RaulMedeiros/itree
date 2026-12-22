@@ -266,7 +266,11 @@ async function tela(p, nome, caminho, { esperar, acao, espera = 1200, inteira = 
   });
   // Mapa de calor montado com os pontos da SEFIN (aerolevantamento), na cidade e mais perto.
   await tela(p, "65-mapa-calor-sefin-2023", `/mapa?lon=${-38.535}&lat=${-3.78}&zoom=11.4`, {
-    esperar: "Densidade das árvores mapeadas pela prefeitura",
+    esperar: "Legenda",
+    acao: async (pg) => {
+      await pg.getByText("Legenda").first().click();
+      await pg.getByText("Densidade das árvores mapeadas pela prefeitura").first().waitFor();
+    },
     espera: 8000,
   });
   await tela(
@@ -274,12 +278,20 @@ async function tela(p, nome, caminho, { esperar, acao, espera = 1200, inteira = 
     "66-mapa-calor-sefin-2016",
     `/mapa?lon=${-38.535}&lat=${-3.78}&zoom=11.4&calor_edicao=2016`,
     {
-      esperar: "Densidade das árvores mapeadas pela prefeitura",
+      esperar: "Legenda",
+      acao: async (pg) => {
+        await pg.getByText("Legenda").first().click();
+        await pg.getByText("Densidade das árvores mapeadas pela prefeitura").first().waitFor();
+      },
       espera: 8000,
     },
   );
   await tela(p, "67-mapa-calor-sefin-zoom13", `/mapa?lon=${-38.4985}&lat=${-3.7365}&zoom=13.4`, {
-    esperar: "Densidade das árvores mapeadas pela prefeitura",
+    esperar: "Legenda",
+    acao: async (pg) => {
+      await pg.getByText("Legenda").first().click();
+      await pg.getByText("Densidade das árvores mapeadas pela prefeitura").first().waitFor();
+    },
     espera: 8000,
   });
   // As duas camadas de pontos do levantamento ligadas, no zoom de rua (Meireles e De Lourdes).
@@ -315,10 +327,13 @@ async function tela(p, nome, caminho, { esperar, acao, espera = 1200, inteira = 
   );
   // Cartão "Árvores mapeadas pela prefeitura" na ficha do bairro, com 2016 e 2023 sem saldo.
   await tela(p, "70-ficha-bairro-levantamentos", `/bairros/${ids.bairro_demo_id}`, {
-    esperar: "Árvores mapeadas pela prefeitura",
-    espera: 4000,
+    esperar: "Indicadores do bairro",
+    espera: 2500,
     acao: async (pg) => {
-      await pg.getByText("Árvores mapeadas pela prefeitura").first().scrollIntoViewIfNeeded();
+      const cartao = pg.getByText("Árvores mapeadas pela prefeitura", { exact: true }).first();
+      await cartao.waitFor({ timeout: 20000 });
+      await cartao.evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await pg.evaluate(() => document.querySelector("main")?.scrollBy(0, -120));
     },
   });
   // Camada "Ilha de calor (UrbVerde)" ligada, em Fortaleza no zoom 12 (WMS buscado pelo navegador).
