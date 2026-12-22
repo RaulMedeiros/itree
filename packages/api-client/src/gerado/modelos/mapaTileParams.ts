@@ -5,6 +5,7 @@
  * API do painel web e do aplicativo de campo.
  * OpenAPI spec version: 0.1.0
  */
+import type { MapaTileEdicao } from './mapaTileEdicao';
 
 export type MapaTileParams = {
   /** Linha do tempo (AAAA-MM): situação ao fim desse mês. Sem ele, o mapa mostra o presente. Vale para árvores, ocorrências e alertas; iluminação e tarefas ignoram. */
@@ -12,6 +13,8 @@ export type MapaTileParams = {
   bairro?: string;
   /** Modo intervalo (AAAA-MM): do começo deste mês ao fim de `ate`. */
   desde?: string;
+  /** Só na camada calor_levantamento: edição do levantamento (padrão 2023). */
+  edicao?: MapaTileEdicao;
   especie?: string;
   especie_estado?: string;
   estado?: string;

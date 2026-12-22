@@ -41,6 +41,7 @@ from itree.indicadores.doacao_plantio import LICENCA as LICENCA_URBFOR
 from itree.indicadores.models import IndicadorTerritorialExterno, RegistroPlantio
 from itree.inspecoes.models import CondicaoAparente
 from itree.inventario.models import Arvore, EstadoEspecie
+from itree.levantamentos import servico as levantamentos
 from itree.ocorrencias.models import ESTADOS_FINAIS, Ocorrencia
 from itree.tarefas.models import ESTADOS_FINAIS_TAREFA, Tarefa
 
@@ -267,6 +268,49 @@ def _cartao_censo(bairro: Territorio, usuario: Usuario) -> dict:
         data_referencia=indicador.data_referencia,
         definicao=indicador.definicao,
         metodo=indicador.metodo,
+    )
+
+
+def _cartao_levantamentos(bairro: Territorio) -> dict:
+    """Totais de pontos da SEFIN por edição, lado a lado e sem saldo entre elas."""
+    titulo = "Árvores mapeadas pela prefeitura"
+    edicoes = levantamentos.resumo_das_edicoes()
+    importadas = [e for e in edicoes if not e["sem_dado"]]
+    comum = {
+        "fonte": "Prefeitura de Fortaleza, SEFIN: árvores mapeadas por aerolevantamento",
+        "definicao": (
+            "Pontos dos levantamentos aéreos da SEFIN dentro do bairro. Não foram conferidos em "
+            "campo, não informam a espécie e não entram nas árvores cadastradas nem nos "
+            "indicadores."
+        ),
+        "metodo": "Contagem dos pontos de cada edição pelo bairro atribuído na importação.",
+    }
+    if not importadas:
+        return _cartao(
+            "arvores_mapeadas",
+            titulo,
+            sem_dado=True,
+            nota="Os levantamentos da SEFIN ainda não foram importados.",
+            **comum,
+        )
+    totais = levantamentos.pontos_do_bairro(bairro.pk)
+    return _cartao(
+        "arvores_mapeadas",
+        titulo,
+        extras=[
+            {
+                "rotulo": e["edicao"],
+                "valor": "Não importado"
+                if e["sem_dado"]
+                else f"{totais.get(e['edicao'], 0):,}".replace(",", "."),
+            }
+            for e in edicoes
+        ],
+        detalhe="; ".join(f"{e['edicao']}: {e['datas_dos_voos']}" for e in importadas),
+        nota=levantamentos.NOTA_COMPARACAO,
+        fonte_url=importadas[-1]["fonte_url"],
+        licenca=importadas[-1]["licenca"],
+        **comum,
     )
 
 
@@ -614,6 +658,7 @@ def montar(
             metodo="Contagem de árvores válidas cuja localização intersecta o bairro.",
             link={"pagina": "/inventario/arvores", "filtros": {}},
         ),
+        _cartao_levantamentos(bairro),
         _cartao(
             "especie_confirmada",
             "Espécie confirmada",

@@ -2993,6 +2993,22 @@ paths:
                 items:
                   $ref: '#/components/schemas/ResultadoSincronizacao'
           description: ''
+  /api/v1/levantamentos/resumo:
+    get:
+      operationId: levantamentos_resumo
+      description: Total, descartes, fonte, licença e datas de cada edição; ``sem_dado``
+        se não importada.
+      tags:
+      - levantamentos
+      security:
+      - oidc: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResumoLevantamentos'
+          description: ''
   /api/v1/macrozoneamento/zona:
     get:
       operationId: macrozoneamento_zona
@@ -3308,7 +3324,8 @@ paths:
         (``quantidade``); a partir dele, cada registro vira uma feição. As árvores vêm em células finas
         (8 px de tela) abaixo do zoom 15, para o mapa de calor, e uma a uma a partir dele. Os pontos de
         iluminação pública nunca são agrupados: vêm um a um a partir do zoom 15 e, antes dele, o tile
-        é vazio.
+        é vazio. O mesmo vale para os pontos da SEFIN (``levantamento_2016`` e ``levantamento_2023``).
+        ``calor_levantamento`` é o contrário: células desses pontos, com a densidade, abaixo do zoom 15.
       parameters:
       - in: query
         name: ate
@@ -3331,6 +3348,15 @@ paths:
         schema:
           type: string
         description: 'Modo intervalo (AAAA-MM): do começo deste mês ao fim de `ate`.'
+      - in: query
+        name: edicao
+        schema:
+          type: string
+          enum:
+          - '2016'
+          - '2023'
+        description: 'Só na camada calor_levantamento: edição do levantamento (padrão
+          2023).'
       - in: query
         name: especie
         schema:
@@ -5940,6 +5966,13 @@ components:
           additionalProperties: {}
           description: 'Edificações, uso do lote (SEFIN) e macrozoneamento: fonte,
             licença, volume e datas.'
+        levantamentos:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          description: Árvores mapeadas pela SEFIN, uma entrada por edição (ver /levantamentos/resumo);
+            sem_dado quando não importada.
         populacao:
           type: array
           items:
@@ -5966,6 +5999,7 @@ components:
       - arvores
       - iluminacao
       - imoveis
+      - levantamentos
       - limites_escopo
       - ocorrencias
       - populacao
@@ -6435,6 +6469,19 @@ components:
           maxLength: 500
       required:
       - decisao
+    DescartesLevantamento:
+      type: object
+      properties:
+        sem_geometria:
+          type: integer
+        coordenada_invalida:
+          type: integer
+        fora_do_municipio:
+          type: integer
+      required:
+      - coordenada_invalida
+      - fora_do_municipio
+      - sem_geometria
     DestinoConectorEnum:
       enum:
       - camada_referencia
@@ -6492,6 +6539,59 @@ components:
       - arvore_id
       - codigo
       - distancia_m
+    EdicaoEnum:
+      enum:
+      - '2016'
+      - '2023'
+      type: string
+      description: |-
+        * `2016` - 2016
+        * `2023` - 2023
+    EdicaoLevantamento:
+      type: object
+      properties:
+        edicao:
+          $ref: '#/components/schemas/EdicaoEnum'
+        sem_dado:
+          type: boolean
+        nota:
+          type: string
+        total:
+          type: integer
+          nullable: true
+          description: Pontos importados; nulo sem importação (nunca zero).
+        descartes:
+          allOf:
+          - $ref: '#/components/schemas/DescartesLevantamento'
+          nullable: true
+        fonte:
+          type: string
+        fonte_url:
+          type: string
+        licenca:
+          type: string
+        data_referencia:
+          type: string
+          format: date
+          nullable: true
+        datas_dos_voos:
+          type: string
+        ingerido_em:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - data_referencia
+      - datas_dos_voos
+      - descartes
+      - edicao
+      - fonte
+      - fonte_url
+      - ingerido_em
+      - licenca
+      - nota
+      - sem_dado
+      - total
     EncaminhamentoRequest:
       type: object
       description: Validar a inspeção e abrir a ocorrência de origem nela (G-01).
@@ -11830,6 +11930,19 @@ components:
       - ambiguas
       - duplicatas
       - sem_mudanca
+    ResumoLevantamentos:
+      type: object
+      properties:
+        edicoes:
+          type: array
+          items:
+            $ref: '#/components/schemas/EdicaoLevantamento'
+        nota:
+          type: string
+          description: 'Aviso: as edições não são comparáveis.'
+      required:
+      - edicoes
+      - nota
     ResumoMudancas:
       type: object
       description: Cartão da ficha do bairro (últimos 12 meses).

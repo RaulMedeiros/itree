@@ -2,6 +2,7 @@ import type { Map as MapaMapLibre } from "maplibre-gl";
 
 import { corDoCalor } from "./calor";
 import type { TipoBase } from "./estilo";
+import { camadaDoLevantamento, pinturaLevantamento } from "./levantamentos";
 import {
   CORES_AREA_VERDE,
   COR_ALERTA,
@@ -75,4 +76,9 @@ export function aplicarLegibilidade(
   for (const [k, v] of Object.entries(pinturaArvores)) pintar("arvores-pontos", k, v);
   // Calor: a rampa é a mesma nos dois mapas base; reaplicada para manter a camada coerente.
   pintar("arvores-calor", "heatmap-color", corDoCalor(base));
+  pintar(
+    camadaDoLevantamento("2016"),
+    "circle-stroke-color",
+    pinturaLevantamento("2016", base)["circle-stroke-color"],
+  );
 }

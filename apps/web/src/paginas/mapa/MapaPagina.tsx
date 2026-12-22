@@ -46,7 +46,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { type ComponentProps, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { usePermissao, useUsuario } from "../../acesso/ContextoUsuario";
 import {
@@ -163,8 +163,22 @@ import {
   type ModoCor,
 } from "../../mapa/simbologia";
 import { ControleIlhaCalor, LegendaIlhaCalor } from "../../mapa/ControleIlhaCalor";
-import { ZOOM_MINIMO_PONTOS, adicionarCalorArvores } from "../../mapa/calor";
+import { ZOOM_MINIMO_PONTOS, adicionarCalorArvores, trocarFonteCalor } from "../../mapa/calor";
 import { LegendaCalor } from "../../mapa/LegendaCalor";
+import {
+  CAMADAS_LEVANTAMENTO,
+  EDICOES,
+  FRASE_PONTO,
+  ZOOM_LEVANTAMENTO,
+  COR_LEVANTAMENTO,
+  adicionarLevantamentos,
+  camadaDoLevantamento,
+  datasDosVoos,
+  edicaoImportada,
+  rotuloDaCamada,
+  type Edicao,
+  type PontoLevantamentoTile,
+} from "../../mapa/levantamentos";
 import {
   CAMADAS_EDIFICACOES,
   CAMADAS_MACROZONEAMENTO,
@@ -222,6 +236,11 @@ export interface BuscaMapa {
   supressao_anual?: "1";
   /** Pontos de iluminação pública (SEINF); desligada por padrão, visível a partir do zoom 15. */
   iluminacao?: "1";
+  /** Árvores mapeadas pela SEFIN (pontos); desligadas por padrão, a partir do zoom 15. */
+  levantamento_2016?: "1";
+  levantamento_2023?: "1";
+  /** Edição do mapa de calor das árvores; ausente = 2023. */
+  calor_edicao?: "2016";
   /** Raster "Ilha de calor (UrbVerde)", por WMS; desligada por padrão. */
   ilha_calor?: "1";
   /** Edificações (zoom 15), uso por lote (SEFIN) e macrozoneamento; desligadas por padrão. */
@@ -294,7 +313,10 @@ const CAMADAS_COM_CLIQUE = [
   "ocorrencias-grupos",
   "ocorrencias-pontos",
   "iluminacao-pontos",
+  ...CAMADAS_LEVANTAMENTO,
 ];
+/** Árvores e ocorrências: ficam por cima dos pontos de levantamento e levam o clique. */
+const CAMADAS_SOBRE_LEVANTAMENTO = ["arvores-pontos", "ocorrencias-grupos", "ocorrencias-pontos"];
 /** Camadas operacionais que ficam por cima dos pontos de iluminação e levam o clique. */
 const CAMADAS_SOBRE_ILUMINACAO = CAMADAS_COM_CLIQUE.filter((id) => id !== "iluminacao-pontos");
 
@@ -443,6 +465,14 @@ export function MapaPagina() {
   const mostrarPopulacao = podeMapa && busca.populacao !== undefined;
 
   const mostrarIluminacao = podeMapa && busca.iluminacao === "1";
+  const levantamentosLigados = EDICOES.filter(
+    (e) => podeMapa && busca[`levantamento_${e}`] === "1",
+  );
+  const chaveLevantamentos = levantamentosLigados.join(",");
+  const edicaoCalor: Edicao = busca.calor_edicao ?? "2023";
+  const escolherEdicaoCalor = (e: Edicao) =>
+    atualizarBusca({ calor_edicao: e === "2016" ? "2016" : undefined });
+  const [pontoLevantado, setPontoLevantado] = useState<PontoLevantamentoTile | null>(null);
   const mostrarIlhaCalor = podeMapa && busca.ilha_calor === "1";
   const mostrarEdificacoes = podeMapa && busca.edificacoes === "1";
   const mostrarUsoLote = podeMapa && busca.uso_lote === "1";
@@ -632,6 +662,7 @@ export function MapaPagina() {
         const p = e.features?.[0]?.properties;
         if (!p) return;
         setBairroCenso(p as DicaArborizacao);
+        setPontoLevantado(null);
         setAreaVerde(null);
         setPoste(null);
         atualizarBusca({ selecao: undefined });
@@ -688,6 +719,7 @@ export function MapaPagina() {
         const p = e.features?.[0]?.properties;
         if (!p) return;
         setBairroPopulacao(p as BairroPopulacao);
+        setPontoLevantado(null);
         setBairroCenso(null);
         setAreaVerde(null);
         setPoste(null);
@@ -839,6 +871,8 @@ export function MapaPagina() {
       minzoom: 0,
       maxzoom: 22,
     });
+    // Pontos da SEFIN: abaixo das árvores do inventário, desligados por padrão.
+    if (podeMapa) adicionarLevantamentos(m);
     // Cor = condição aparente (ou origem); contorno = origem da localização (RN-MAPA-002).
     m.addLayer({
       id: "arvores-pontos",
@@ -849,8 +883,12 @@ export function MapaPagina() {
       filter: filtroArvoreIndividual,
       paint: pinturaArvores(modoCor) as never,
     });
-    // Abaixo do zoom 15, a densidade das árvores em mapa de calor (sob os pontos).
-    adicionarCalorArvores(m, "ruas", "arvores-pontos");
+    // Abaixo do zoom 15, a densidade das árvores mapeadas pela SEFIN, em mapa de calor.
+    adicionarCalorArvores(m, {
+      antesDe: "arvores-pontos",
+      edicao: edicaoCalor,
+      bairro: territorioAtivo.id,
+    });
     adicionarAneisNaoConfirmadas(m, filtroArvoreIndividual);
 
     // Pontos de plantio possível (berço vazio e toco vistos por detecção), carregados ao ligar.
@@ -990,6 +1028,32 @@ export function MapaPagina() {
         });
       });
     }
+    // Ponto de levantamento: ano, bairro, fonte e data no painel; 2023 fica por cima de 2016.
+    if (podeMapa) {
+      for (const camada of CAMADAS_LEVANTAMENTO) {
+        m.on("mouseenter", camada, () => {
+          if (!desenhando.current && !areaAtiva.current) m.getCanvas().style.cursor = "pointer";
+        });
+        m.on("mouseleave", camada, () => (m.getCanvas().style.cursor = ""));
+        m.on("click", camada, (e: MapLayerMouseEvent) => {
+          if (desenhando.current || areaAtiva.current) return;
+          const porCima = [
+            ...CAMADAS_SOBRE_LEVANTAMENTO,
+            ...CAMADAS_LEVANTAMENTO.slice(CAMADAS_LEVANTAMENTO.indexOf(camada) + 1),
+          ].filter((id) => m.getLayer(id));
+          if (porCima.length && m.queryRenderedFeatures(e.point, { layers: porCima }).length)
+            return;
+          const p = e.features?.[0]?.properties;
+          if (!p) return;
+          setPontoLevantado(p as unknown as PontoLevantamentoTile);
+          setPoste(null);
+          setAreaVerde(null);
+          setBairroCenso(null);
+          setBairroPopulacao(null);
+          atualizarBusca({ selecao: undefined });
+        });
+      }
+    }
     // Iluminação pública: texto do ponto no painel. Árvores e ocorrências por cima têm prioridade.
     if (podeMapa) {
       m.on("mouseenter", "iluminacao-pontos", () => {
@@ -1003,6 +1067,7 @@ export function MapaPagina() {
         const p = e.features?.[0]?.properties;
         if (!p) return;
         setPoste(p as unknown as PontoIluminacaoTile);
+        setPontoLevantado(null);
         setAreaVerde(null);
         setBairroCenso(null);
         atualizarBusca({ selecao: undefined });
@@ -1021,6 +1086,7 @@ export function MapaPagina() {
       const p = e.features?.[0]?.properties;
       if (!p) return;
       setAreaVerde(p as unknown as AreaVerdeSelecionada);
+      setPontoLevantado(null);
       setBairroCenso(null);
       setPoste(null);
       atualizarBusca({ selecao: undefined });
@@ -1168,6 +1234,12 @@ export function MapaPagina() {
     m.setFilter("populacao-sem-dado", filtroSemDado(propriedade));
   }, [pronto, busca.populacao, dadosPopulacao]);
 
+  // Desligar a camada ou selecionar uma árvore/ocorrência fecha o painel do ponto de levantamento.
+  if (
+    pontoLevantado &&
+    (!levantamentosLigados.includes(pontoLevantado.ano as Edicao) || tipoSelecao)
+  )
+    setPontoLevantado(null);
   // Desligar a camada ou selecionar uma árvore/ocorrência fecha o painel do ponto de iluminação.
   if (poste && (!mostrarIluminacao || tipoSelecao)) setPoste(null);
   // Desligar a camada ou selecionar uma árvore/ocorrência fecha o painel da área verde.
@@ -1356,6 +1428,8 @@ export function MapaPagina() {
     definir(["supressao-anual-preenchimento", "supressao-anual-contorno"], mostrarSupressao);
     definir(["tarefas-pontos"], mostrarTarefas);
     definir(["iluminacao-pontos"], mostrarIluminacao);
+    for (const e of EDICOES)
+      definir([camadaDoLevantamento(e)], chaveLevantamentos.split(",").includes(e));
     definir([CAMADA_ILHA_CALOR], mostrarIlhaCalor);
     definirVisibilidade(m, CAMADAS_EDIFICACOES, mostrarEdificacoes);
     definirVisibilidade(m, CAMADAS_USO_LOTE, mostrarUsoLote);
@@ -1386,6 +1460,7 @@ export function MapaPagina() {
     mostrarAlertas,
     mostrarSupressao,
     mostrarIluminacao,
+    chaveLevantamentos,
     mostrarIlhaCalor,
     mostrarEdificacoes,
     mostrarUsoLote,
@@ -1490,7 +1565,12 @@ export function MapaPagina() {
       filter: filtroArvoreIndividual,
       paint: pinturaArvores(modoCor, base) as never,
     });
-    adicionarCalorArvores(m, base, "arvores-pontos");
+    adicionarCalorArvores(m, {
+      base,
+      antesDe: "arvores-pontos",
+      edicao: edicaoCalor,
+      bairro: territorioAtivo.id,
+    });
     adicionarAneisNaoConfirmadas(m, filtroArvoreIndividual);
     if (podeOcorrencias) {
       m.addSource("ocorrencias", {
@@ -1538,6 +1618,13 @@ export function MapaPagina() {
   useEffect(() => {
     if (!comparando) mapaHoje.current = null;
   }, [comparando]);
+  // Calor: segue a edição escolhida e o bairro do cabeçalho, nos dois mapas da cortina.
+  useEffect(() => {
+    if (!pronto) return;
+    for (const m of [mapa.current, mapaHoje.current])
+      if (m) trocarFonteCalor(m, edicaoCalor, territorioAtivo.id);
+  }, [pronto, edicaoCalor, territorioAtivo.id]);
+
   // Quantas praças há em cada subtipo, informado pela API de camadas.
   const subtiposPracas = ((info?.areas_verdes ?? []).find((a) => a.tipo === "praca")?.subtipos ??
     {}) as Record<string, number>;
@@ -1773,6 +1860,7 @@ export function MapaPagina() {
                       mostrarArborizacao ||
                       mostrarPopulacao ||
                       mostrarIluminacao ||
+                      levantamentosLigados.length > 0 ||
                       mostrarIlhaCalor ||
                       mostrarEdificacoes ||
                       mostrarUsoLote ||
@@ -1820,6 +1908,37 @@ export function MapaPagina() {
                       <p role="status" className="text-xs text-texto-suave">
                         Aproxime o mapa para ver os pontos de iluminação (a partir do zoom{" "}
                         {ZOOM_ILUMINACAO}).
+                      </p>
+                    )}
+                    {EDICOES.map((e) => {
+                      const importada = edicaoImportada(info?.levantamentos, e);
+                      return (
+                        <div key={e}>
+                          <Camada
+                            rotulo={rotuloDaCamada(e)}
+                            marcador={<AmostraLevantamento edicao={e} />}
+                            ativa={levantamentosLigados.includes(e)}
+                            indisponivel={importada === false}
+                            aoMudar={(v) =>
+                              atualizarBusca({ [`levantamento_${e}`]: v ? "1" : undefined })
+                            }
+                          />
+                          {importada === false && (
+                            <p className="text-xs text-texto-suave">
+                              Indisponível: o levantamento de {e} ainda não foi importado.
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                    <p className="text-xs text-texto-suave">
+                      Pontos de aerolevantamento da SEFIN, sem espécie nem conferência em campo.
+                      Aparecem a partir do zoom {ZOOM_LEVANTAMENTO}.
+                    </p>
+                    {levantamentosLigados.length > 0 && (busca.zoom ?? 11) < ZOOM_LEVANTAMENTO && (
+                      <p role="status" className="text-xs text-texto-suave">
+                        Aproxime o mapa para ver as árvores mapeadas pela prefeitura (a partir do
+                        zoom {ZOOM_LEVANTAMENTO}).
                       </p>
                     )}
                     <ControleIlhaCalor
@@ -2163,6 +2282,12 @@ export function MapaPagina() {
               tempo={tempoLigado}
               modoCor={modoCor}
               arvores={mostrarArvores}
+              calor={{
+                edicao: edicaoCalor,
+                aoMudarEdicao: escolherEdicaoCalor,
+                importada: edicaoImportada(info?.levantamentos, edicaoCalor),
+              }}
+              levantamentos={levantamentosLigados}
               ocorrencias={mostrarOcorrencias}
               tarefas={mostrarTarefas}
               plantio={mostrarPlantio}
@@ -2175,17 +2300,22 @@ export function MapaPagina() {
               definicaoArborizacao={proveniencia?.definicao ?? DEFINICAO_ARBORIZACAO}
             />
           </div>
-          {tempoLigado && (mostrarPopulacao || mostrarIlhaCalor) && (
-            <p
-              data-testid="legenda-sem-tempo"
-              className="pointer-events-auto rounded-lg bg-superficie/95 px-3 py-1.5 text-xs text-texto-suave shadow"
-            >
-              {[mostrarPopulacao && "População e renda", mostrarIlhaCalor && "Ilha de calor"]
-                .filter(Boolean)
-                .join(" e ")}
-              : camada sem linha do tempo.
-            </p>
-          )}
+          {tempoLigado &&
+            (mostrarPopulacao || mostrarIlhaCalor || levantamentosLigados.length > 0) && (
+              <p
+                data-testid="legenda-sem-tempo"
+                className="pointer-events-auto rounded-lg bg-superficie/95 px-3 py-1.5 text-xs text-texto-suave shadow"
+              >
+                {[
+                  mostrarPopulacao && "População e renda",
+                  mostrarIlhaCalor && "Ilha de calor",
+                  levantamentosLigados.length > 0 && "Árvores mapeadas pela prefeitura",
+                ]
+                  .filter(Boolean)
+                  .join(" e ")}
+                : camada sem linha do tempo.
+              </p>
+            )}
           {mostrarPopulacao && busca.populacao && (
             <LegendaPopulacao
               indicador={dadosPopulacao?.indicadores.find((i) => i.id === busca.populacao) ?? null}
@@ -2318,6 +2448,13 @@ export function MapaPagina() {
         {areaVerde && !area && !tipoSelecao && (
           <PainelAreaVerde area={areaVerde} aoFechar={() => setAreaVerde(null)} />
         )}
+        {pontoLevantado && !area && !tipoSelecao && (
+          <PainelLevantamento
+            ponto={pontoLevantado}
+            datasDosVoos={datasDosVoos(info?.levantamentos, pontoLevantado.ano)}
+            aoFechar={() => setPontoLevantado(null)}
+          />
+        )}
         {poste && !area && !tipoSelecao && !areaVerde && !bairroCenso && (
           <PainelPoste
             poste={poste}
@@ -2394,12 +2531,15 @@ function Camada({
   marcador,
   ativa,
   contagem,
+  indisponivel,
   aoMudar,
 }: {
   rotulo: string;
   marcador: ReactNode;
   ativa: boolean;
   contagem?: string;
+  /** Fonte não importada: a caixa fica desabilitada. */
+  indisponivel?: boolean;
   aoMudar: (ativa: boolean) => void;
 }) {
   return (
@@ -2408,6 +2548,7 @@ function Camada({
         type="checkbox"
         className="accent-marca"
         checked={ativa}
+        disabled={indisponivel && !ativa}
         onChange={(e) => aoMudar(e.target.checked)}
       />
       <span className="flex w-4 justify-center" aria-hidden>
@@ -2590,6 +2731,8 @@ const anoDaData = (iso: string) => iso.slice(0, 4);
 function Legenda({
   modoCor,
   arvores,
+  calor,
+  levantamentos,
   ocorrencias,
   tarefas,
   plantio,
@@ -2606,6 +2749,10 @@ function Legenda({
   tempo: boolean;
   modoCor: ModoCor;
   arvores: boolean;
+  /** Edição e disponibilidade do mapa de calor das árvores. */
+  calor: ComponentProps<typeof LegendaCalor>;
+  /** Edições dos levantamentos com a camada de pontos ligada. */
+  levantamentos: Edicao[];
   ocorrencias: boolean;
   tarefas: boolean;
   /** Pontos de plantio possível (berço vazio e toco vistos por detecção) ligados. */
@@ -2629,25 +2776,29 @@ function Legenda({
     arborizacao,
     supressao: !!supressao,
     iluminacao: !!iluminacao,
+    levantamentos: levantamentos.length,
   });
   const contextoAtual = {
     areasVerdes,
     arborizacao,
     supressao: !!supressao,
     iluminacao: !!iluminacao,
+    levantamentos: levantamentos.length,
   };
   if (
     contextoAtual.areasVerdes !== contextoAnterior.areasVerdes ||
     contextoAtual.arborizacao !== contextoAnterior.arborizacao ||
     contextoAtual.supressao !== contextoAnterior.supressao ||
-    contextoAtual.iluminacao !== contextoAnterior.iluminacao
+    contextoAtual.iluminacao !== contextoAnterior.iluminacao ||
+    contextoAtual.levantamentos !== contextoAnterior.levantamentos
   ) {
     setContextoAnterior(contextoAtual);
     if (
       (contextoAtual.areasVerdes && !contextoAnterior.areasVerdes) ||
       (contextoAtual.arborizacao && !contextoAnterior.arborizacao) ||
       (contextoAtual.supressao && !contextoAnterior.supressao) ||
-      (contextoAtual.iluminacao && !contextoAnterior.iluminacao)
+      (contextoAtual.iluminacao && !contextoAnterior.iluminacao) ||
+      contextoAtual.levantamentos > contextoAnterior.levantamentos
     )
       setAberta(true);
   }
@@ -2660,7 +2811,8 @@ function Legenda({
     !supressao &&
     !areasVerdes &&
     !iluminacao &&
-    !arborizacao
+    !arborizacao &&
+    !levantamentos.length
   )
     return null;
   return (
@@ -2699,7 +2851,7 @@ function Legenda({
                       </li>
                     ))}
               </ul>
-              <LegendaCalor />
+              <LegendaCalor {...calor} />
               <p className="mt-1.5 flex items-center gap-1.5" data-testid="legenda-nao-confirmada">
                 <AnelNaoConfirmada /> Detectada, ainda não confirmada
               </p>
@@ -2716,6 +2868,18 @@ function Legenda({
                 </li>
               </ul>
             </div>
+          )}
+          {levantamentos.length > 0 && (
+            <ul className="flex flex-col gap-1" data-testid="legenda-levantamentos">
+              {levantamentos.map((e) => (
+                <li key={e} className="flex items-center gap-1.5">
+                  <AmostraLevantamento edicao={e} /> {rotuloDaCamada(e)}
+                </li>
+              ))}
+              <li className="text-texto-suave">
+                Levantamento aéreo, não conferido em campo (zoom {ZOOM_LEVANTAMENTO} ou mais).
+              </li>
+            </ul>
           )}
           {ocorrencias && (
             <div>
@@ -3001,6 +3165,63 @@ function PainelPoste({
           {fonte?.ingerido_em ? ` · ingerido em ${formatarDataHora(fonte.ingerido_em)}` : ""}
         </p>
       </div>
+    </PainelDetalhe>
+  );
+}
+
+/** Amostra do ponto de levantamento: anel vazado (2016) ou ponto cheio (2023). */
+function AmostraLevantamento({ edicao }: { edicao: Edicao }) {
+  return (
+    <span
+      aria-hidden
+      data-testid={`amostra-levantamento-${edicao}`}
+      className={cn(
+        "inline-block shrink-0 rounded-full",
+        edicao === "2016" ? "size-3 border-[1.5px] bg-transparent" : "size-2 border",
+      )}
+      style={
+        edicao === "2016"
+          ? { borderColor: COR_LEVANTAMENTO }
+          : { borderColor: "#ffffff", background: COR_LEVANTAMENTO }
+      }
+    />
+  );
+}
+
+/** Ano, bairro, fonte e data do ponto de levantamento clicado. */
+function PainelLevantamento({
+  ponto,
+  datasDosVoos,
+  aoFechar,
+}: {
+  ponto: PontoLevantamentoTile;
+  datasDosVoos: string;
+  aoFechar: () => void;
+}) {
+  return (
+    <PainelDetalhe rotulo="Detalhes do ponto de levantamento" className="gap-2 text-sm">
+      <button
+        className="absolute top-3 right-3 rounded-full p-1 hover:bg-fundo max-md:top-1 max-md:right-1 max-md:p-3.5"
+        aria-label="Fechar detalhes"
+        onClick={aoFechar}
+      >
+        <X className="size-4" />
+      </button>
+      <p className="pr-8 text-lg font-semibold">Árvore mapeada pela prefeitura</p>
+      <p>
+        <span className="font-medium">Ano:</span> {ponto.ano}
+      </p>
+      <p>
+        <span className="font-medium">Bairro:</span> {ponto.bairro || "Não informado"}
+      </p>
+      <p>
+        <span className="font-medium">Fonte:</span> {ponto.fonte}
+      </p>
+      <p>
+        <span className="font-medium">Data:</span> {formatarData(ponto.data)}
+        {datasDosVoos ? ` (${datasDosVoos})` : ""}
+      </p>
+      <p className="border-t border-borda pt-2 text-texto-suave">{FRASE_PONTO}</p>
     </PainelDetalhe>
   );
 }

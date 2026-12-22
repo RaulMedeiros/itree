@@ -195,6 +195,21 @@ manage.py importar_arvores_sefin --edicao 2023 --arquivo arvores-2023.jsonl.gz  
   download (quase todo ele). A tabela de pontos ocupa 371 MB (183 MB de dados e 188 MB de
   índices). O descarte de 2023 é maior; o motivo (área do voo além do limite?) não foi verificado.
 
+Uso dos pontos importados:
+
+- **Camadas do mapa** "Árvores mapeadas pela prefeitura, 2016" e "…, 2023"
+  (`levantamento_2016` e `levantamento_2023`): desligadas por padrão, um ponto por vez a
+  partir do zoom 15. 2016 é um anel vazado e 2023 um ponto cheio, em cor neutra. O clique
+  mostra ano, bairro, fonte, data e avisa que o ponto não foi conferido em campo.
+- **Mapa de calor das árvores** (mapa, ficha do bairro e visão geral): montado com os
+  pontos da SEFIN, não com o inventário (`calor_levantamento?edicao=2016|2023`, padrão
+  2023). O peso é a densidade em pontos por hectare; a rampa satura em 90 por hectare
+  (a média da cidade em 2023 é de cerca de 27). Não segue a linha do tempo nem os filtros
+  das árvores, só o bairro.
+- **Ficha do bairro:** totais de 2016 e 2023 lado a lado, sem diferença nem percentual.
+- **`GET /api/v1/levantamentos/resumo`:** total, descartes, fonte, licença e datas por
+  edição; `sem_dado` quando não importada.
+
 ### Equivalência das regionais (CKAN e Fortaleza em Mapas)
 
 Verificada com o dado real em 2026-11-12 (12 polígonos e 121 bairros do CKAN contra os mapas

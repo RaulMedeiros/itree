@@ -17,6 +17,7 @@ export * from './indicadores/indicadores';
 export * from './inferencias/inferencias';
 export * from './inspecoes/inspecoes';
 export * from './integracoes/integracoes';
+export * from './levantamentos/levantamentos';
 export * from './macrozoneamento/macrozoneamento';
 export * from './mapa/mapa';
 export * from './modelos-importacao/modelos-importacao';

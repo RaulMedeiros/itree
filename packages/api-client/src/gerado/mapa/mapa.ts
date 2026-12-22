@@ -1235,7 +1235,8 @@ export const getMapaTileUrl = (camada: string,
  * (``quantidade``); a partir dele, cada registro vira uma feição. As árvores vêm em células finas
  * (8 px de tela) abaixo do zoom 15, para o mapa de calor, e uma a uma a partir dele. Os pontos de
  * iluminação pública nunca são agrupados: vêm um a um a partir do zoom 15 e, antes dele, o tile
- * é vazio.
+ * é vazio. O mesmo vale para os pontos da SEFIN (``levantamento_2016`` e ``levantamento_2023``).
+ * ``calor_levantamento`` é o contrário: células desses pontos, com a densidade, abaixo do zoom 15.
  */
 export const mapaTile = async (camada: string,
     z: number,

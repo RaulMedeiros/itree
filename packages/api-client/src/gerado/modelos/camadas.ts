@@ -9,6 +9,7 @@ import type { CamadasAreasVerdesItem } from './camadasAreasVerdesItem';
 import type { CamadasArvores } from './camadasArvores';
 import type { CamadasIluminacao } from './camadasIluminacao';
 import type { CamadasImoveis } from './camadasImoveis';
+import type { CamadasLevantamentosItem } from './camadasLevantamentosItem';
 import type { CamadasOcorrencias } from './camadasOcorrencias';
 import type { CamadasPopulacaoItem } from './camadasPopulacaoItem';
 import type { CamadasTerritoriosItem } from './camadasTerritoriosItem';
@@ -20,6 +21,8 @@ export interface Camadas {
   iluminacao: CamadasIluminacao;
   /** Edificações, uso do lote (SEFIN) e macrozoneamento: fonte, licença, volume e datas. */
   imoveis: CamadasImoveis;
+  /** Árvores mapeadas pela SEFIN, uma entrada por edição (ver /levantamentos/resumo); sem_dado quando não importada. */
+  levantamentos: CamadasLevantamentosItem[];
   /** Fontes de população, renda e IDH: versão em uso, última conferência e se estão desatualizadas ou com falha. */
   populacao: CamadasPopulacaoItem[];
   /** @nullable */

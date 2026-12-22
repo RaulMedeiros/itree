@@ -273,6 +273,11 @@ const mapa = createRoute({
     areas_verdes: bandeira("1"),
     supressao_anual: bandeira("1"),
     iluminacao: bandeira("1"),
+    /** Árvores mapeadas pela SEFIN (pontos, a partir do zoom 15); desligadas por padrão. */
+    levantamento_2016: bandeira("1"),
+    levantamento_2023: bandeira("1"),
+    /** Edição do mapa de calor; ausente = 2023. */
+    calor_edicao: bandeira("2016"),
     ilha_calor: bandeira("1"),
     /** Camadas de contexto de imóveis: edificações (zoom 15), uso por lote (SEFIN) e macrozoneamento. */
     edificacoes: bandeira("1"),
