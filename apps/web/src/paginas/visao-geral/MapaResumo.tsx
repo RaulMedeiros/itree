@@ -13,8 +13,14 @@ import {
   pinturaArvores,
   registrarIcones,
 } from "../../mapa/simbologia";
-import { ZOOM_MINIMO_PONTOS, adicionarCalorArvores } from "../../mapa/calor";
-import { AmostraCalor } from "../../mapa/LegendaCalor";
+import {
+  EDICAO_CALOR_PADRAO,
+  ZOOM_MINIMO_PONTOS,
+  adicionarCalorArvores,
+  trocarFonteCalor,
+} from "../../mapa/calor";
+import { LegendaCalorCompacta } from "../../mapa/LegendaCalor";
+import { edicaoImportada, type Edicao } from "../../mapa/levantamentos";
 import { urlApi } from "../../mapa/url";
 
 /** Mapa do território na visão geral: árvores pela condição aparente. */
@@ -23,6 +29,11 @@ export function MapaResumo() {
   const mapa = useRef<MapaMapLibre | null>(null);
   const [pronto, setPronto] = useState(false);
   const limites = camadas.data?.data.limites_escopo;
+  const [edicao, setEdicao] = useState<Edicao>(EDICAO_CALOR_PADRAO);
+  const importada = edicaoImportada(camadas.data?.data.levantamentos, edicao);
+  // Só a abertura decide o enquadramento: trocar a edição não move a câmera.
+  const calorNaAbertura = useRef<boolean | undefined>(undefined);
+  calorNaAbertura.current ??= importada;
 
   const aoCarregar = (m: MapaMapLibre) => {
     mapa.current = m;
@@ -48,7 +59,16 @@ export function MapaResumo() {
       filter: ["==", ["get", "quantidade"], 1],
       paint: pinturaArvores("condicao") as never,
     });
-    adicionarCalorArvores(m, "ruas", "arvores");
+    // Invisível e sem zoom mínimo: faz os tiles do inventário serem pedidos também no zoom
+    // afastado, para o enquadramento pelos dados.
+    m.addLayer({
+      id: "arvores-enquadramento",
+      type: "circle",
+      source: "arvores",
+      "source-layer": "arvores",
+      paint: { "circle-radius": 0, "circle-opacity": 0 },
+    });
+    adicionarCalorArvores(m, { antesDe: "arvores" });
     setPronto(true);
   };
 
@@ -66,10 +86,11 @@ export function MapaResumo() {
     const m = mapa.current;
     if (!m) return;
     m.fitBounds(limites as [number, number, number, number], { padding: 24, duration: 0 });
-    // O município inteiro quase não mostra árvores: depois de carregar os tiles, reenquadra pela
-    // extensão do que há de dado (R3-16).
+    // Sem o calor (levantamento não importado), o município inteiro quase não mostra árvores:
+    // depois de carregar os tiles, reenquadra pela extensão do inventário (R3-16). Com o calor, o
+    // território todo tem dado e fica enquadrado.
+    if (calorNaAbertura.current) return;
     m.once("idle", () => {
-      // A camada de calor não responde a `queryRenderedFeatures`: lê as feições da fonte.
       const pontos = m
         .querySourceFeatures("arvores", { sourceLayer: "arvores" })
         .flatMap((f) =>
@@ -80,13 +101,17 @@ export function MapaResumo() {
     });
   }, [pronto, limites]);
 
+  useEffect(() => {
+    if (pronto && mapa.current) trocarFonteCalor(mapa.current, edicao);
+  }, [pronto, edicao]);
+
   return (
     <section className="flex flex-col overflow-hidden rounded-xl border border-borda bg-superficie">
       <div className="flex items-center justify-between px-4 pt-4 pb-2">
         <div>
           <h2 className="font-semibold">Árvores no território</h2>
           <p className="text-xs text-texto-suave">
-            Densidade de árvores; ao aproximar, cor pela condição aparente validada
+            Densidade das árvores mapeadas; ao aproximar, inventário pela condição aparente validada
           </p>
         </div>
         <Link
@@ -114,8 +139,8 @@ export function MapaResumo() {
             {ROTULOS_CONDICAO[c]}
           </li>
         ))}
-        <li className="flex items-center gap-1.5">
-          <AmostraCalor /> Densidade de árvores (cada árvore aparece ao aproximar)
+        <li className="w-full">
+          <LegendaCalorCompacta edicao={edicao} aoMudarEdicao={setEdicao} importada={importada} />
         </li>
       </ul>
     </section>

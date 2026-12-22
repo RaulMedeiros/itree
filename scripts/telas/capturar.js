@@ -264,6 +264,78 @@ async function tela(p, nome, caminho, { esperar, acao, espera = 1200, inteira = 
     espera: 6000,
     inteira: true,
   });
+  // Mapa de calor montado com os pontos da SEFIN (aerolevantamento), na cidade e mais perto.
+  await tela(p, "65-mapa-calor-sefin-2023", `/mapa?lon=${-38.535}&lat=${-3.78}&zoom=11.4`, {
+    esperar: "Legenda",
+    acao: async (pg) => {
+      await pg.getByText("Legenda").first().click();
+      await pg.getByText("Densidade das árvores mapeadas pela prefeitura").first().waitFor();
+    },
+    espera: 8000,
+  });
+  await tela(
+    p,
+    "66-mapa-calor-sefin-2016",
+    `/mapa?lon=${-38.535}&lat=${-3.78}&zoom=11.4&calor_edicao=2016`,
+    {
+      esperar: "Legenda",
+      acao: async (pg) => {
+        await pg.getByText("Legenda").first().click();
+        await pg.getByText("Densidade das árvores mapeadas pela prefeitura").first().waitFor();
+      },
+      espera: 8000,
+    },
+  );
+  await tela(p, "67-mapa-calor-sefin-zoom13", `/mapa?lon=${-38.4985}&lat=${-3.7365}&zoom=13.4`, {
+    esperar: "Legenda",
+    acao: async (pg) => {
+      await pg.getByText("Legenda").first().click();
+      await pg.getByText("Densidade das árvores mapeadas pela prefeitura").first().waitFor();
+    },
+    espera: 8000,
+  });
+  // As duas camadas de pontos do levantamento ligadas, no zoom de rua (Meireles e De Lourdes).
+  await tela(
+    p,
+    "68-mapa-levantamentos-2016-2023",
+    `/mapa?lon=${-38.4893}&lat=${-3.7439}&zoom=17&levantamento_2016=1&levantamento_2023=1`,
+    { esperar: "Legenda", espera: 7000 },
+  );
+  // Clique num ponto de 2023 (o mais próximo do centro da tela): painel com ano, fonte e a ressalva.
+  await tela(
+    p,
+    "69-mapa-levantamento-clique",
+    `/mapa?lon=${-38.4893}&lat=${-3.7439}&zoom=18&levantamento_2023=1`,
+    {
+      esperar: "Legenda",
+      espera: 1500,
+      acao: async (pg) => {
+        await pg.waitForTimeout(5000);
+        // Sem acesso ao mapa por fora: cliques em espiral a partir do centro até abrir o painel.
+        const caixa = await pg.locator("canvas.maplibregl-canvas").first().boundingBox();
+        const cx = caixa.x + caixa.width / 2;
+        const cy = caixa.y + caixa.height / 2;
+        const texto = pg.getByText("Ponto de levantamento aéreo").first();
+        for (let k = 0; k < 60 && !(await texto.isVisible()); k++) {
+          const a = k * 0.9;
+          await pg.mouse.click(cx + Math.cos(a) * k * 4, cy + Math.sin(a) * k * 4);
+          await pg.waitForTimeout(400);
+        }
+        await pg.getByText("Ponto de levantamento aéreo").first().waitFor({ timeout: 10000 });
+      },
+    },
+  );
+  // Cartão "Árvores mapeadas pela prefeitura" na ficha do bairro, com 2016 e 2023 sem saldo.
+  await tela(p, "70-ficha-bairro-levantamentos", `/bairros/${ids.bairro_demo_id}`, {
+    esperar: "Indicadores do bairro",
+    espera: 2500,
+    acao: async (pg) => {
+      const cartao = pg.getByText("Árvores mapeadas pela prefeitura", { exact: true }).first();
+      await cartao.waitFor({ timeout: 20000 });
+      await cartao.evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await pg.evaluate(() => document.querySelector("main")?.scrollBy(0, -120));
+    },
+  });
   // Camada "Ilha de calor (UrbVerde)" ligada, em Fortaleza no zoom 12 (WMS buscado pelo navegador).
   await tela(p, "43-mapa-ilha-calor", `/mapa?lon=${-38.5267}&lat=${-3.7319}&zoom=12&ilha_calor=1`, {
     esperar: "Ilha de calor (UrbVerde), 2025",

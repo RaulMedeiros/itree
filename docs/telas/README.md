@@ -60,9 +60,10 @@ Tarefas em aberto (quadrados; vermelho = atrasada) e alertas ambientais
 
 ![Mapa com tarefas e alertas](04-mapa-alertas-tarefas.png)
 
-Em zoom afastado, o anel de cada grupo mostra a pior condição contida:
+Em zoom afastado, o mapa de calor mostra a densidade das árvores mapeadas pela prefeitura
+(SEFIN, 2023); as árvores do inventário aparecem uma a uma a partir do zoom 15:
 
-![Mapa com agrupamentos](02b-mapa-grupos.png)
+![Mapa de calor no zoom afastado](02b-mapa-grupos.png)
 
 Bairro escolhido na busca, em destaque:
 
@@ -312,3 +313,32 @@ Data de plantio na ficha da árvore, com precisão e fonte:
 Pacote para pesquisa: GeoPackage, CSV, dicionário, fontes com citação e metadados:
 
 ![Pacote para pesquisa](64-pacote-pesquisa.png)
+
+## Árvores mapeadas pela prefeitura (SEFIN)
+
+Pontos dos aerolevantamentos da SEFIN, importados do GeoServer oficial: 645.963 em 2016 e
+742.410 em 2023, só com posição (sem espécie). Não são árvores do inventário: não entram em
+contagens, mudanças nem no 3-30-300 ([fonte](../integracoes/fontes-publicas.md)).
+
+Mapa de calor da cidade, com a edição de 2023 (o seletor na legenda troca para 2016):
+
+![Calor SEFIN 2023](65-mapa-calor-sefin-2023.png)
+
+![Calor SEFIN 2016](66-mapa-calor-sefin-2016.png)
+
+Mais perto, no zoom 13 (Meireles, Aldeota e arredores):
+
+![Calor SEFIN no zoom 13](67-mapa-calor-sefin-zoom13.png)
+
+As duas camadas de pontos no zoom de rua: 2016 em anel, 2023 em ponto cheio. Os anos não são
+comparáveis ponto a ponto:
+
+![Pontos de 2016 e 2023](68-mapa-levantamentos-2016-2023.png)
+
+Clique num ponto: ano, bairro, fonte, data e a ressalva de que não foi conferido em campo:
+
+![Ponto do levantamento selecionado](69-mapa-levantamento-clique.png)
+
+Na ficha do bairro, os totais de cada levantamento, sem saldo nem percentual:
+
+![Ficha do bairro com os levantamentos](70-ficha-bairro-levantamentos.png)

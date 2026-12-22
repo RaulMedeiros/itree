@@ -1,5 +1,6 @@
 """Mapa (W-02): vector tiles com escopo territorial, busca e metadados de camadas."""
 
+import math
 import re
 
 from django.db import connection
@@ -21,6 +22,8 @@ from itree.imoveis.servico import resumo_dos_imoveis
 from itree.indicadores.populacao_indicadores import situacao_das_fontes
 from itree.inventario.models import Arvore, SituacaoArvore
 from itree.inventario.views import filtrar_arvores
+from itree.levantamentos.models import Edicao
+from itree.levantamentos.servico import resumo_das_edicoes
 from itree.mapa import tempo
 from itree.ocorrencias.models import ESTADOS_FINAIS, Ocorrencia
 from itree.territorio.models import Territorio
@@ -33,13 +36,21 @@ ZOOM_ILUMINACAO = 15
 # Edificações (centenas de milhares de polígonos): só a partir deste zoom. O mesmo valor está em
 # `apps/web/src/mapa/edificacoes.ts`.
 ZOOM_EDIFICACOES = 15
+# Árvores mapeadas pela SEFIN (pontos de aerolevantamento, ~1,5 milhão): só a partir deste zoom,
+# um a um. O mesmo valor está em `apps/web/src/mapa/levantamentos.ts`.
+ZOOM_LEVANTAMENTO = 15
 # Camadas de contexto sem agrupamento: feição a feição, a partir do zoom mínimo (abaixo dele, o
 # tile é vazio).
 ZOOM_MINIMO_INDIVIDUAL = {
     "iluminacao": ZOOM_ILUMINACAO,
     "edificacoes": ZOOM_EDIFICACOES,
     "macrozoneamento": 0,
+    "levantamento_2016": ZOOM_LEVANTAMENTO,
+    "levantamento_2023": ZOOM_LEVANTAMENTO,
 }
+# Mapa de calor: células dos pontos de levantamento, só abaixo do zoom das árvores individuais.
+CAMADA_CALOR = "calor_levantamento"
+EDICAO_CALOR_PADRAO = "2023"
 CIRCUNFERENCIA_3857 = 40075016.68557849
 # Zoom até o qual as células de agrupamento são maiores (menos agrupamentos amontoados).
 ZOOM_MUNICIPIO = 11
@@ -189,6 +200,26 @@ def _sql_base_arvores(periodo: "tempo.Periodo | None") -> str:
         """
 
 
+def _camada_levantamento(edicao: str) -> dict:
+    """Pontos de uma edição do levantamento da SEFIN. ``edicao`` é constante deste módulo."""
+    return {
+        "permissao": "mapa.ler",
+        "filtros": lambda params: ("", {}),
+        "base": f"""
+            SELECT p.id::text AS id, l.edicao AS ano, COALESCE(t.nome, '') AS bairro,
+                   l.fonte, to_char(l.data_referencia, 'YYYY-MM-DD') AS data,
+                   ST_Transform(p.geom, 3857) AS g3857
+              FROM levantamentos_pontolevantado p
+              JOIN levantamentos_levantamentoarvores l
+                ON l.id = p.levantamento_id AND l.edicao = '{edicao}'
+              LEFT JOIN territorio_territorio t ON t.id = p.bairro_id, env
+             WHERE p.geom && ST_Transform(env.g, 4326)
+               AND ST_Intersects(p.geom, ST_GeomFromEWKB(%(area)s))
+        """,
+        "propriedades": "id, ano, bairro, fonte, data",
+    }
+
+
 CAMADAS = {
     "arvores": {
         "permissao": "mapa.ler",
@@ -270,7 +301,75 @@ CAMADAS = {
         """,
         "propriedades": "id, nome, sigla",
     },
+    **{f"levantamento_{e}": _camada_levantamento(e) for e in Edicao.values},
 }
+
+
+def _tile_calor(request: Request, z: int, x: int, y: int) -> HttpResponse:
+    """Mapa de calor dos pontos da SEFIN: células de 8 px com ``quantidade`` e ``densidade``.
+
+    ``densidade`` é em pontos por hectare no terreno (o lado da célula em 3857 é corrigido por
+    cos(latitude)), então o peso do calor não muda com o zoom. A contagem não segue a data da
+    linha do tempo nem os filtros das árvores do inventário: cada edição é um retrato fixo.
+    A partir do zoom das árvores individuais o tile é vazio.
+    """
+    if not request.user.tem_permissao("mapa.ler"):
+        raise PermissionDenied()
+    edicao = request.query_params.get("edicao") or EDICAO_CALOR_PADRAO
+    if edicao not in Edicao.values:
+        raise ValidationError({"edicao": [f"Use {' ou '.join(Edicao.values)}."]})
+    bairro = request.query_params.get("bairro")
+    area = area_do_escopo(request.user)
+    if area is None or z >= ZOOM_INDIVIDUAL_ARVORES:
+        return HttpResponse(b"", content_type=TIPO_MVT)
+    celula = tamanho_da_celula_calor(z)
+    parametros = {
+        "z": z,
+        "x": x,
+        "y": y,
+        "area": area.ewkb,
+        "edicao": edicao,
+        "celula": celula,
+        "raio": math.pi / 180,
+        "camada": CAMADA_CALOR,
+    }
+    filtro_bairro = ""
+    if bairro:
+        filtro_bairro = " AND p.bairro_id = %(bairro)s"
+        parametros["bairro"] = str(uuid_do_parametro(bairro, "bairro"))
+    # Só constantes do módulo entram no texto do SQL; os valores vão como parâmetros.
+    sql = f"""
+        WITH env AS (SELECT ST_TileEnvelope(%(z)s, %(x)s, %(y)s) AS g),
+             base AS (
+                SELECT ST_Y(p.geom) AS lat, ST_Transform(p.geom, 3857) AS g
+                  FROM levantamentos_pontolevantado p
+                  JOIN levantamentos_levantamentoarvores l
+                    ON l.id = p.levantamento_id AND l.edicao = %(edicao)s, env
+                 WHERE p.geom && ST_Transform(env.g, 4326)
+                   AND ST_Intersects(p.geom, ST_GeomFromEWKB(%(area)s)){filtro_bairro}
+             ),
+             celulas AS (
+                SELECT count(*)::int AS quantidade, avg(lat) AS lat,
+                       avg(ST_X(g)) AS x, avg(ST_Y(g)) AS y
+                  FROM base
+                 GROUP BY floor(ST_X(g) / %(celula)s), floor(ST_Y(g) / %(celula)s)
+             )
+        SELECT ST_AsMVT(t, %(camada)s, 4096, 'geom') FROM (
+            SELECT quantidade,
+                   round((quantidade * 10000
+                          / power(%(celula)s * cos(lat * %(raio)s), 2))::numeric, 2)::float8
+                       AS densidade,
+                   ST_AsMVTGeom(ST_SetSRID(ST_MakePoint(c.x, c.y), 3857),
+                                env.g, 4096, 64, true) AS geom
+              FROM celulas c, env
+        ) t
+    """
+    with connection.cursor() as cursor:
+        cursor.execute(sql, parametros)
+        dados = cursor.fetchone()[0]
+    resposta = HttpResponse(bytes(dados or b""), content_type=TIPO_MVT)
+    resposta["Cache-Control"] = "private, max-age=300"
+    return resposta
 
 
 def _base_da_camada(definicao: dict, periodo: "tempo.Periodo | None") -> str:
@@ -297,6 +396,12 @@ PARAM_DESDE = "Modo intervalo (AAAA-MM): do começo deste mês ao fim de `ate`."
         OpenApiParameter("tipo", str),
         OpenApiParameter("ate", str, description=PARAM_ATE),
         OpenApiParameter("desde", str, description=PARAM_DESDE),
+        OpenApiParameter(
+            "edicao",
+            str,
+            enum=list(Edicao.values),
+            description="Só na camada calor_levantamento: edição do levantamento (padrão 2023).",
+        ),
     ],
     responses={(200, TIPO_MVT): OpenApiTypes.BINARY},
 )
@@ -308,8 +413,13 @@ def tile(request: Request, camada: str, z: int, x: int, y: int):
     (``quantidade``); a partir dele, cada registro vira uma feição. As árvores vêm em células finas
     (8 px de tela) abaixo do zoom 15, para o mapa de calor, e uma a uma a partir dele. Os pontos de
     iluminação pública nunca são agrupados: vêm um a um a partir do zoom 15 e, antes dele, o tile
-    é vazio.
+    é vazio. O mesmo vale para os pontos da SEFIN (``levantamento_2016`` e ``levantamento_2023``).
+    ``calor_levantamento`` é o contrário: células desses pontos, com a densidade, abaixo do zoom 15.
     """
+    if camada == CAMADA_CALOR:
+        if not (0 <= z <= 22 and 0 <= x < 2**z and 0 <= y < 2**z):
+            raise NotFound("Tile fora do intervalo.")
+        return _tile_calor(request, z, x, y)
     definicao = CAMADAS.get(camada)
     if definicao is None:
         raise NotFound("Camada desconhecida.")
@@ -521,6 +631,11 @@ def busca(request: Request):
                 help_text="Edificações, uso do lote (SEFIN) e macrozoneamento: fonte, licença, "
                 "volume e datas."
             ),
+            "levantamentos": serializers.ListField(
+                child=serializers.DictField(),
+                help_text="Árvores mapeadas pela SEFIN, uma entrada por edição (ver "
+                "/levantamentos/resumo); sem_dado quando não importada.",
+            ),
             "populacao": serializers.ListField(
                 child=serializers.DictField(),
                 help_text="Fontes de população, renda e IDH: versão em uso, última conferência e "
@@ -602,6 +717,7 @@ def camadas(request: Request):
             "territorios": territorios,
             "areas_verdes": areas_verdes,
             "iluminacao": resumo_da_iluminacao(),
+            "levantamentos": resumo_das_edicoes(),
             "imoveis": resumo_dos_imoveis(),
             "populacao": situacao_das_fontes(),
             "arvores": arvores,

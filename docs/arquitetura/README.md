@@ -276,12 +276,19 @@ Cada app tem um módulo `tasks.py` só quando roda algo em segundo plano.
 
 `GET /api/v1/mapa/tiles/{camada}/{z}/{x}/{y}` gera o tile no PostGIS com
 `ST_AsMVT`, já recortado pelo escopo do usuário. As camadas são `arvores`,
-`ocorrencias`, `tarefas`, `iluminacao`, `edificacoes` e `macrozoneamento`; cada
-uma exige a permissão própria. As regras principais estão em
+`ocorrencias`, `tarefas`, `iluminacao`, `edificacoes`, `macrozoneamento`,
+`levantamento_2016`, `levantamento_2023` e `calor_levantamento`; cada uma exige a
+permissão própria. As regras principais estão em
 `backend/itree/mapa/views.py`:
 
-- **Árvores:** abaixo do zoom 15, células finas (8 px de tela) com a contagem,
-  que a tela desenha como mapa de calor; a partir do 15, uma feição por árvore.
+- **Árvores:** abaixo do zoom 15, células finas (8 px de tela) com a contagem;
+  a partir do 15, uma feição por árvore.
+- **Mapa de calor:** `calor_levantamento?edicao=2016|2023` (padrão 2023) agrega os
+  pontos da SEFIN em células de 8 px, com `quantidade` e `densidade` (pontos por
+  hectare no terreno, independente do zoom). A partir do zoom 15 o tile é vazio.
+  Aceita `bairro`; não tem dimensão temporal.
+- **Levantamentos da SEFIN:** `levantamento_2016` e `levantamento_2023`, sem
+  agrupamento, só a partir do zoom 15.
 - **Ocorrências e tarefas:** abaixo do zoom 16, células com a contagem; a partir
   do 16, uma feição por registro. Árvores e ocorrências aceitam `ate` (linha do
   tempo).

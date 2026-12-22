@@ -50,9 +50,21 @@ export function CartaoIndicador({
         </div>
       ) : (
         <div className="mt-1 flex-1">
-          <p className="text-3xl leading-tight font-semibold tabular-nums">
-            {formatarValorCartao(cartao)}
-          </p>
+          {cartao.id === "arvores_mapeadas" ? (
+            // Um total por edição, lado a lado; nunca diferença, percentual ou seta.
+            <dl className="flex flex-wrap gap-x-8 gap-y-1">
+              {cartao.extras.map((e) => (
+                <div key={e.rotulo}>
+                  <dt className="text-xs text-texto-suave">{e.rotulo}</dt>
+                  <dd className="text-2xl leading-tight font-semibold tabular-nums">{e.valor}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="text-3xl leading-tight font-semibold tabular-nums">
+              {formatarValorCartao(cartao)}
+            </p>
+          )}
           {cartao.detalhe && <p className="mt-0.5 text-sm text-texto-suave">{cartao.detalhe}</p>}
           {(percentual || cartao.escala) && <Regua cartao={cartao} nome={nome} />}
           {!percentual && !cartao.escala && cartao.cidade && (

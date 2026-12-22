@@ -1159,8 +1159,11 @@ describe("mapa de calor das árvores no zoom afastado", () => {
     expect(calor.type).toBe("heatmap");
     expect(calor.antesDe).toBe("arvores-pontos");
     expect(calor.maxzoom).toBe(ZOOM_INDIVIDUAL_ARVORES);
-    // O peso é a contagem da célula que o servidor manda.
-    expect(JSON.stringify(calor.paint["heatmap-weight"])).toContain('["get","quantidade"]');
+    // O peso é a densidade (por hectare) das células dos pontos da SEFIN, edição 2023.
+    expect(JSON.stringify(calor.paint["heatmap-weight"])).toContain('["get","densidade"]');
+    expect(mapa.fontes.get("calor")!.tiles![0]).toContain(
+      "/api/v1/mapa/tiles/calor_levantamento/{z}/{x}/{y}?edicao=2023",
+    );
     const pontos = mapa.camadaDe("arvores-pontos") as { filter?: unknown; minzoom?: number };
     expect(pontos.filter).toEqual(filtroArvoreIndividual);
     expect(pontos.minzoom).toBe(ZOOM_INDIVIDUAL_ARVORES);
@@ -1181,7 +1184,9 @@ describe("mapa de calor das árvores no zoom afastado", () => {
     const usuario = userEvent.setup();
     const botao = screen.queryByRole("button", { name: "Legenda" });
     if (botao && botao.getAttribute("aria-expanded") === "false") await usuario.click(botao);
-    expect(await screen.findByTestId("legenda-calor")).toHaveTextContent("Densidade de árvores");
+    expect(await screen.findByTestId("legenda-calor")).toHaveTextContent(
+      "Densidade das árvores mapeadas pela prefeitura (SEFIN, 2023)",
+    );
     expect(screen.queryByText("Grupo: o anel mostra a pior condição")).not.toBeInTheDocument();
   });
 });
@@ -1503,5 +1508,141 @@ describe("população e renda por bairro", () => {
     expect(
       screen.getByText(/Estimativa anual da população de Fortaleza \(IBGE\): versão 20261029/),
     ).toHaveTextContent("desatualizada");
+  });
+});
+
+describe("árvores mapeadas pela prefeitura (SEFIN)", () => {
+  const PONTO = {
+    id: "1",
+    ano: "2023",
+    bairro: "Meireles",
+    fonte: "Fonte sintética da SEFIN",
+    data: "2023-07-01",
+  };
+  const FRASE = "Ponto de levantamento aéreo. Não foi conferido em campo e não informa a espécie.";
+
+  function importadas(...edicoes: string[]) {
+    servidor.use(
+      http.get(`${API}/api/v1/mapa/camadas`, () =>
+        HttpResponse.json({
+          territorios: [],
+          areas_verdes: [],
+          iluminacao: null,
+          populacao: [],
+          arvores: null,
+          ocorrencias: null,
+          limites_escopo: null,
+          levantamentos: ["2016", "2023"].map((edicao) => ({
+            edicao,
+            sem_dado: !edicoes.includes(edicao),
+          })),
+        }),
+      ),
+    );
+  }
+
+  const caixa = (ano: string) =>
+    screen.findByRole("checkbox", {
+      name: new RegExp(`Árvores mapeadas pela prefeitura, ${ano}`),
+    });
+
+  it("duas camadas independentes, desligadas por padrão, com símbolos diferentes", async () => {
+    importadas("2016", "2023");
+    const mapa = await abrirMapa();
+    for (const ano of ["2016", "2023"]) {
+      expect(await caixa(ano)).not.toBeChecked();
+      const camada = mapa.camadaDe(`levantamento-${ano}`)!;
+      expect(camada.minzoom).toBe(15);
+      expect(camada.layout!.visibility).toBe("none");
+      expect(mapa.fontes.get(`levantamento-${ano}`)!.tiles![0]).toContain(
+        `/api/v1/mapa/tiles/levantamento_${ano}/`,
+      );
+    }
+    // Forma, não só cor: anel vazado em 2016, ponto cheio menor em 2023.
+    const anel = mapa.camadaDe("levantamento-2016")!.paint!;
+    const ponto = mapa.camadaDe("levantamento-2023")!.paint!;
+    expect(anel["circle-color"]).toBe("rgba(0, 0, 0, 0)");
+    expect(ponto["circle-color"]).not.toBe(anel["circle-color"]);
+    expect(ponto["circle-radius"]).not.toEqual(anel["circle-radius"]);
+    const ordem = mapa.camadas.map((c) => c.id);
+    expect(ordem.indexOf("levantamento-2023")).toBeLessThan(ordem.indexOf("arvores-pontos"));
+  });
+
+  it("ao ligar, mostra só a edição escolhida e pede para aproximar", async () => {
+    importadas("2016", "2023");
+    const usuario = userEvent.setup();
+    const mapa = await abrirMapa();
+    await usuario.click(await caixa("2016"));
+    await vi.waitFor(() =>
+      expect(mapa.setLayoutProperty).toHaveBeenCalledWith(
+        "levantamento-2016",
+        "visibility",
+        "visible",
+      ),
+    );
+    expect(mapa.setLayoutProperty).not.toHaveBeenCalledWith(
+      "levantamento-2023",
+      "visibility",
+      "visible",
+    );
+    expect(
+      screen.getByText(/Aproxime o mapa para ver as árvores mapeadas pela prefeitura/),
+    ).toBeInTheDocument();
+    expect(await screen.findByTestId("legenda-levantamentos")).toHaveTextContent(
+      "Árvores mapeadas pela prefeitura, 2016",
+    );
+  });
+
+  it("o clique mostra ano, bairro, fonte, data e a frase do ponto não conferido", async () => {
+    importadas("2023");
+    const mapa = await abrirMapa("/mapa?levantamento_2023=1&zoom=16");
+    await vi.waitFor(() => expect(mapa.getLayer("levantamento-2023")).toBeDefined());
+    act(() =>
+      mapa.emitir(
+        "click",
+        { point: { x: 5, y: 5 }, features: [{ properties: PONTO }] },
+        "levantamento-2023",
+      ),
+    );
+    const painel = await screen.findByRole("complementary", {
+      name: "Detalhes do ponto de levantamento",
+    });
+    for (const texto of ["2023", "Meireles", "Fonte sintética da SEFIN", "01/07/2023", FRASE])
+      expect(painel).toHaveTextContent(texto);
+    expect(screen.queryByText(/Aproxime o mapa para ver as árvores mapeadas/)).toBeNull();
+  });
+
+  it("sem importação, as camadas e o calor aparecem como indisponíveis, sem erro", async () => {
+    importadas();
+    await abrirMapa();
+    await vi.waitFor(async () => expect(await caixa("2016")).toBeDisabled());
+    expect(await caixa("2023")).toBeDisabled();
+    expect(
+      screen.getByText("Indisponível: o levantamento de 2023 ainda não foi importado."),
+    ).toBeInTheDocument();
+    const usuario = userEvent.setup();
+    const botao = screen.getByRole("button", { name: "Legenda" });
+    if (botao.getAttribute("aria-expanded") === "false") await usuario.click(botao);
+    expect(await screen.findByTestId("legenda-calor")).toHaveTextContent(
+      "Mapa de calor indisponível: o levantamento de 2023 ainda não foi importado.",
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("o seletor da legenda troca a edição do mapa de calor", async () => {
+    importadas("2016", "2023");
+    const usuario = userEvent.setup();
+    const mapa = await abrirMapa();
+    const botao = await screen.findByRole("button", { name: "Legenda" });
+    if (botao.getAttribute("aria-expanded") === "false") await usuario.click(botao);
+    const seletor = await screen.findByRole("group", { name: "Edição do mapa de calor" });
+    expect(within(seletor).getByRole("button", { name: "2023" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const fonte = mapa.fontes.get("calor")!;
+    await usuario.click(within(seletor).getByRole("button", { name: "2016" }));
+    await vi.waitFor(() => expect(fonte.tiles![0]).toContain("edicao=2016"));
+    expect(screen.getByTestId("legenda-calor")).toHaveTextContent("(SEFIN, 2016)");
   });
 });

@@ -29,6 +29,7 @@ from itree.inventario.views import (
     ImportacaoViewSet,
     ModeloImportacaoViewSet,
 )
+from itree.levantamentos import views as levantamentos
 from itree.mapa import selecao as mapa_selecao
 from itree.mapa import views as mapa
 from itree.notificacoes.views import NotificacaoViewSet
@@ -116,6 +117,7 @@ api_v1 = [
     path("exportacoes/pacotes", pacote.pacotes_listar, name="exportacoes-pacotes"),
     path("exportacoes/pacotes/<uuid:pk>", pacote.pacote_obter, name="exportacoes-pacote-obter"),
     path("qualidade/pendencias", pendencias, name="qualidade-pendencias"),
+    path("levantamentos/resumo", levantamentos.resumo, name="levantamentos-resumo"),
     path("mapa/camadas", mapa.camadas, name="mapa-camadas"),
     path("mapa/serie-temporal", mapa.serie_temporal, name="mapa-serie-temporal"),
     path("mapa/situacao-na-data", mapa.situacao_na_data, name="mapa-situacao-na-data"),

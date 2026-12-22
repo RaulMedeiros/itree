@@ -1,7 +1,7 @@
-import { areasVerdesListar, type FichaBairro } from "@itree/api-client";
+import { areasVerdesListar, useMapaCamadas, type FichaBairro } from "@itree/api-client";
 import { ROTULOS_CONDICAO } from "@itree/domain";
 import type { GeoJSONSource, Map as MapaMapLibre } from "maplibre-gl";
-import { useRef } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 
 import { usePermissao } from "../../acesso/ContextoUsuario";
 import { Mapa } from "../../mapa/Mapa";
@@ -20,8 +20,14 @@ import {
   pinturaArvores,
   registrarIcones,
 } from "../../mapa/simbologia";
-import { ZOOM_MINIMO_PONTOS, adicionarCalorArvores } from "../../mapa/calor";
-import { AmostraCalor } from "../../mapa/LegendaCalor";
+import {
+  EDICAO_CALOR_PADRAO,
+  ZOOM_MINIMO_PONTOS,
+  adicionarCalorArvores,
+  trocarFonteCalor,
+} from "../../mapa/calor";
+import { LegendaCalorCompacta } from "../../mapa/LegendaCalor";
+import { edicaoImportada, type Edicao } from "../../mapa/levantamentos";
 import { adicionarRealce, definirRealce, type FeicaoTerritorio } from "../../mapa/realce";
 import { urlApi } from "../../mapa/url";
 
@@ -40,6 +46,13 @@ export function MapaDoBairro({ bairro }: { bairro: FichaBairro }) {
   const podeMapa = usePermissao("mapa.ler");
   const podeOcorrencias = usePermissao("ocorrencias.ler");
   const mapa = useRef<MapaMapLibre | null>(null);
+  const [edicao, setEdicao] = useState<Edicao>(EDICAO_CALOR_PADRAO);
+  const camadas = useMapaCamadas({ query: { enabled: podeMapa } });
+  const importada = edicaoImportada(camadas.data?.data.levantamentos, edicao);
+  // O mapa só é criado uma vez: a troca de edição muda a URL da fonte.
+  useEffect(() => {
+    if (mapa.current) trocarFonteCalor(mapa.current, edicao, bairro.id);
+  }, [edicao, bairro.id]);
 
   const aoCarregar = (m: MapaMapLibre) => {
     mapa.current = m;
@@ -101,7 +114,7 @@ export function MapaDoBairro({ bairro }: { bairro: FichaBairro }) {
         filter: filtroArvoreIndividual,
         paint: pinturaArvores("condicao") as never,
       });
-      adicionarCalorArvores(m, "ruas", "arvores-pontos");
+      adicionarCalorArvores(m, { antesDe: "arvores-pontos", edicao, bairro: bairro.id });
     }
     if (podeOcorrencias) {
       m.addSource("ocorrencias", {
@@ -171,7 +184,12 @@ export function MapaDoBairro({ bairro }: { bairro: FichaBairro }) {
           O seu perfil não acessa o mapa. Os números da ficha continuam valendo.
         </div>
       )}
-      {podeMapa && <LegendaCompacta ocorrencias={podeOcorrencias} />}
+      {podeMapa && (
+        <LegendaCompacta
+          ocorrencias={podeOcorrencias}
+          calor={{ edicao, aoMudarEdicao: setEdicao, importada }}
+        />
+      )}
     </section>
   );
 }
@@ -179,14 +197,20 @@ export function MapaDoBairro({ bairro }: { bairro: FichaBairro }) {
 const CONDICOES = ["boa", "regular", "ruim", "morta", "nao_avaliada"] as const;
 
 /** Legenda no pé do mapa: calor, cor da condição, triângulo da ocorrência e as áreas verdes. */
-function LegendaCompacta({ ocorrencias }: { ocorrencias: boolean }) {
+function LegendaCompacta({
+  ocorrencias,
+  calor,
+}: {
+  ocorrencias: boolean;
+  calor: ComponentProps<typeof LegendaCalorCompacta>;
+}) {
   return (
     <ul
       aria-label="Legenda do mapa do bairro"
       className="flex flex-wrap gap-x-4 gap-y-1 border-t border-borda px-4 py-2.5 text-xs text-texto-suave"
     >
-      <li className="flex items-center gap-1.5">
-        <AmostraCalor /> Densidade de árvores (cada árvore aparece ao aproximar)
+      <li className="w-full">
+        <LegendaCalorCompacta {...calor} />
       </li>
       {CONDICOES.map((c) => (
         <li key={c} className="flex items-center gap-1.5">

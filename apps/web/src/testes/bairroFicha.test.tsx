@@ -768,3 +768,51 @@ describe("Ficha do bairro: regra 3-30-300", () => {
     expect(within(zonas).getByText("80% da área")).toBeVisible();
   });
 });
+
+describe("ficha do bairro: árvores mapeadas pela prefeitura (SEFIN)", () => {
+  const FRASE =
+    "Os levantamentos usaram áreas e possivelmente critérios diferentes. A diferença entre eles não mede perda nem ganho.";
+  const titulo = "Árvores mapeadas pela prefeitura";
+
+  it("mostra os totais de 2016 e 2023 lado a lado, sem saldo, e o calor do bairro", async () => {
+    servirFicha(
+      ficha([
+        cartao({
+          id: "arvores_mapeadas",
+          titulo,
+          valor: null,
+          extras: [
+            { rotulo: "2016", valor: "1.000" },
+            { rotulo: "2023", valor: "1.500" },
+          ],
+          nota: FRASE,
+        }),
+      ]),
+    );
+    await abrir(`/bairros/${ID}`);
+    const bloco = await screen.findByRole("article", { name: titulo });
+    expect(within(bloco).getByText("1.000")).toBeVisible();
+    expect(within(bloco).getByText("1.500")).toBeVisible();
+    expect(within(bloco).getByText(FRASE)).toBeVisible();
+    expect(bloco.textContent).not.toMatch(/%|500 a mais|\+|↑|↓/);
+    expect(mapasCriados[0]!.fontes.get("calor")!.tiles![0]).toContain(`edicao=2023&bairro=${ID}`);
+  });
+
+  it("sem importação, diz que não há dado, nunca zero", async () => {
+    servirFicha(
+      ficha([
+        cartao({
+          id: "arvores_mapeadas",
+          titulo,
+          valor: null,
+          sem_dado: true,
+          nota: "Os levantamentos da SEFIN ainda não foram importados.",
+        }),
+      ]),
+    );
+    await abrir(`/bairros/${ID}`);
+    const bloco = await screen.findByRole("article", { name: titulo });
+    expect(within(bloco).getByText(/ainda não foram importados/)).toBeVisible();
+    expect(within(bloco).queryByText("0")).toBeNull();
+  });
+});
