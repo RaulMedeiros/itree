@@ -111,10 +111,11 @@ def buscar(
     params: dict | None = None,
     limite_bytes: int | None = None,
     hosts: set[str] | None = None,
+    timeout: float | None = None,
 ) -> bytes:
     """GET seguro com limite de bytes. Devolve o corpo ou levanta ``ErroConector``."""
     limite = limite_bytes or settings.ITREE_CONECTORES_MAX_BYTES
-    timeout = settings.ITREE_CONECTORES_TIMEOUT
+    timeout = timeout or settings.ITREE_CONECTORES_TIMEOUT
     atual, parametros = url, params
     for _ in range(MAX_REDIRECIONAMENTOS + 1):
         validar_url(atual, hosts)
