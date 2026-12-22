@@ -47,7 +47,10 @@ jobs:
       - name: Vulnerabilidades conhecidas (dependências de produção)
         run: |
           uv export --frozen --no-dev --no-emit-project --format requirements-txt > /tmp/requisitos.txt
-          uvx pip-audit==2.10.1 --strict --no-deps --disable-pip -r /tmp/requisitos.txt
+          # GHSA-rr9w-vmjp-9cg9 (Pillow 13.0.0, sem versão corrigida em 22/12/2026): falha só no
+          # ImageMath, que o iTree não usa (só abre, reduz e grava imagens). Remover ao sair a correção.
+          uvx pip-audit==2.10.1 --strict --no-deps --disable-pip -r /tmp/requisitos.txt \
+            --ignore-vuln GHSA-rr9w-vmjp-9cg9
       - name: Contrato OpenAPI atualizado
         run: |
           if ! uv run python manage.py spectacular --file ../packages/api-client/openapi.yaml \
