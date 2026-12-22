@@ -167,7 +167,7 @@ uv run python manage.py importar_iluminacao_publica --arquivo rel.xlsx # arquivo
 
 Pontos de aerolevantamento, só com posição. Este GeoServer é o da SEFIN; não é o do
 Ipplan, que responde 404. A fonte e os números acima vêm do
-[handover](handover-arvores-sefin.md); o teste com o dado completo ainda não foi feito.
+[handover](handover-arvores-sefin.md) e foram conferidos na fonte em 2026-12-22.
 
 ```bash
 manage.py importar_arvores_sefin --edicao 2023
@@ -184,6 +184,16 @@ manage.py importar_arvores_sefin --edicao 2023 --arquivo arvores-2023.jsonl.gz  
 - Os pontos não são `Arvore`, não entram em indicadores nem no pacote de pesquisa.
 - Os dois levantamentos não são comparáveis ponto a ponto: a diferença entre eles não
   mede perda nem ganho.
+- Resultado com o dado real (2026-12-22, limites oficiais de Fortaleza no banco):
+
+  | Edição | Lidos | Importados | Fora do município | Sem bairro | Arquivo | Tempo |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 2016 | 660.671 | 645.963 | 14.708 (2,2%) | 4.004 | 12 MB | 1.000 s |
+  | 2023 | 837.682 | 742.410 | 95.272 (11,4%) | 5.793 | 16 MB | 1.697 s |
+
+  Nenhum ponto sem geometria, com coordenada inválida ou com id repetido. O tempo inclui o
+  download (quase todo ele). A tabela de pontos ocupa 371 MB (183 MB de dados e 188 MB de
+  índices). O descarte de 2023 é maior; o motivo (área do voo além do limite?) não foi verificado.
 
 ### Equivalência das regionais (CKAN e Fortaleza em Mapas)
 
