@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "itree.areas_verdes",
     "itree.iluminacao",
     "itree.imoveis",
+    "itree.levantamentos",
     "itree.contas",
     "itree.auditoria",
     "itree.inventario",

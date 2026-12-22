@@ -42,6 +42,8 @@ comando ou ingestão no código.
 | NDVI de 10 m (UrbVerde) | IAU-USP | WCS `urbverde__NDVI-10m-<ano>` | Raster; **não cobre Fortaleza** (caixa no Sudeste ou no Norte) e a leitura falha no servidor; `ndvi_mosaico_*` não existe | Termos de Uso da UrbVerde (acadêmico, sem fins comerciais) | 2016 a 2021 | A (sem dado de Fortaleza) | Implementada para GeoTIFF local: `importar_cobertura_vegetal --arquivo` |
 | Ocorrências COPDC (CKAN) | SESEC | dataset `ocorrencias-copdc` | CSV agregado | `cc-by` | 2026-06 | A | Não usar (sem queda de árvore) |
 | GeoServer, WMS e WFS de Fortaleza | Ipplan | `/geoserver/...` | n/a | n/a | n/a | A (404) | Não usar; preferir GeoJSON da API |
+| Árvores mapeadas pela SEFIN, 2016 | SEFIN | `https://geoserver.sefin.fortaleza.ce.gov.br/geoserver/ows` (WFS 2.0.0), camada `AEROLEVANTAMENTO:arvore_2016` | GeoJSON paginado, 660.671 pontos em EPSG:31984; sem espécie, altura ou id comum entre os anos | Não declarada (DP-10, DP-11) | voos de dezembro de 2016 e 06/01/2017 | V (verificado em 2026-12-22) | Implementada: `importar_arvores_sefin` (tabela própria; não cria árvore) |
+| Árvores mapeadas pela SEFIN, 2023 | SEFIN | `https://geoserver.sefin.fortaleza.ce.gov.br/geoserver/ows` (WFS 2.0.0), camada `AEROLEVANTAMENTO:ARVORES_ISOLADAS_2023` | GeoJSON paginado, 837.682 pontos em EPSG:31984; sem espécie, altura ou id comum entre os anos | Não declarada (DP-10, DP-11) | fotos em julho e laser em dezembro de 2023 | V (verificado em 2026-12-22) | Implementada: `importar_arvores_sefin` (tabela própria; não cria árvore) |
 | BDQueimadas, focos diários | INPE, Programa Queimadas | `https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/diario/Brasil/focos_diario_br_AAAAMMDD.csv` | CSV, 1 a 4 MB por dia | Não declarada (DP-11); citar "INPE, Programa Queimadas" | Diária; o do dia fica pronto ~21h (BRT), o fechado ~09h | V | Implementada: `FonteAlerta.INPE_FOCOS` |
 | BDQueimadas, mensal e 10 min | INPE | `.../focos/csv/mensal/Brasil/` e `.../focos/csv/10min/` | CSV (.zip até 2023), 23 a 137 MB por mês | idem | Mês corrente atualizado | V | Implementada: `ingerir_focos_historico` (filtra o Ceará na leitura) |
 | TerraBrasilis WFS | INPE | `https://terrabrasilis.dpi.inpe.br/geoserver/wfs` | WFS 2.0.0, GeoJSON | WMS informa Fees e AccessConstraints "none"; licença formal não declarada | Varia por camada | V | `FonteAlerta.INPE_DETER` (URL de WFS) |
@@ -160,6 +162,38 @@ uv run python manage.py importar_iluminacao_publica --arquivo rel.xlsx # arquivo
   iluminação", com o raio **provisório** de 3 m (`ILUMINACAO_RAIO_CONFLITO_M`; decisão da URBFOR e
   da SEINF, [DP-22](../decisoes/pendentes.md#dp-22)). Os pontos são de contexto: não alteram nem
   substituem o inventário de árvores.
+
+### Árvores mapeadas pela SEFIN (2016 e 2023)
+
+Pontos de aerolevantamento, só com posição. Este GeoServer é o da SEFIN; não é o do
+Ipplan, que responde 404. A fonte e os números acima vêm do
+[handover](handover-arvores-sefin.md) e foram conferidos na fonte em 2026-12-22.
+
+```bash
+manage.py importar_arvores_sefin --edicao 2023
+manage.py importar_arvores_sefin --edicao 2023 --salvar-em arvores-2023.jsonl.gz  # guarda o download
+manage.py importar_arvores_sefin --edicao 2023 --arquivo arvores-2023.jsonl.gz    # sem rede
+```
+
+- O download é gravado num arquivo local compactado antes de tocar o banco.
+- A importação para, sem mudar o banco, se o total recebido diferir de
+  `numberMatched`, se ele mudar entre páginas, se houver id repetido, se uma página
+  falhar após 3 tentativas ou se nenhum ponto for válido.
+- Sem geometria, com coordenada inválida ou fora do município: descartado e contado.
+- Reimportar troca só os pontos da edição. A importação é manual (sem agendamento).
+- Os pontos não são `Arvore`, não entram em indicadores nem no pacote de pesquisa.
+- Os dois levantamentos não são comparáveis ponto a ponto: a diferença entre eles não
+  mede perda nem ganho.
+- Resultado com o dado real (2026-12-22, limites oficiais de Fortaleza no banco):
+
+  | Edição | Lidos | Importados | Fora do município | Sem bairro | Arquivo | Tempo |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 2016 | 660.671 | 645.963 | 14.708 (2,2%) | 4.004 | 12 MB | 1.000 s |
+  | 2023 | 837.682 | 742.410 | 95.272 (11,4%) | 5.793 | 16 MB | 1.697 s |
+
+  Nenhum ponto sem geometria, com coordenada inválida ou com id repetido. O tempo inclui o
+  download (quase todo ele). A tabela de pontos ocupa 371 MB (183 MB de dados e 188 MB de
+  índices). O descarte de 2023 é maior; o motivo (área do voo além do limite?) não foi verificado.
 
 ### Equivalência das regionais (CKAN e Fortaleza em Mapas)
 
