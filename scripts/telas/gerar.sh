@@ -203,6 +203,20 @@ if curl -sf -m 15 "https://mapas.fortaleza.ce.gov.br/api/v1/maps" >/dev/null; th
 else
   echo "Sem acesso ao Fortaleza em Mapas: imóveis e regra 3-30-300 não importados (capturas 58 a 61 sem dados)."
 fi
+# Árvores mapeadas pela SEFIN (aerolevantamentos de 2016 e 2023, pontos sem espécie): o contêiner
+# não tem rede externa, então o comando roda no host, contra o banco do compose, depois dos limites
+# oficiais. O download leva ~45 min; com SEFIN_ARQUIVOS=<dir> (arquivos sefin_2016.jsonl.gz e
+# sefin_2023.jsonl.gz gravados antes com --salvar-em) a importação é local. Sem os dois, as capturas
+# 65 a 69 ficam sem pontos e o calor do mapa aparece como indisponível.
+if [ "$LIMITES_OFICIAIS" = 1 ]; then
+  for ED in 2016 2023; do
+    ARQ="${SEFIN_ARQUIVOS:-}/sefin_$ED.jsonl.gz"
+    if [ -n "${SEFIN_ARQUIVOS:-}" ] && [ -f "$ARQ" ]; then ORIGEM="--arquivo $ARQ"; else ORIGEM=""; fi
+    (cd "$RAIZ/backend" && DATABASE_URL=postgis://itree:itree@localhost:5432/itree \
+      uv run python manage.py importar_arvores_sefin --edicao "$ED" $ORIGEM) \
+      || echo "Árvores mapeadas pela SEFIN ($ED) não importadas."
+  done
+fi
 $M shell -c "exec(open('/tmp/telas-dados/ids.py').read())" | tail -1 > /tmp/telas-ids.json
 
 node "$AQUI/capturar.js" /tmp/telas-ids.json "$RAIZ/docs/telas"
